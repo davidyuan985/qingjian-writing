@@ -19,9 +19,13 @@ import {
   Loader2,
   BookOpen,
   RotateCcw,
+  ShieldCheck,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import type {
   DocumentDto,
+  DocumentStatus,
   FontFamilyId,
   NotebookDto,
 } from '../../shared/types';
@@ -59,8 +63,14 @@ interface EditorCanvasProps {
   onToggleCompanion: () => void;
   onToggleFontFamily: () => void;
   onOpenSnapshots: () => void;
+  onOpenConsistencyCheck: () => void;
   onOpenAiSettings: () => void;
   onDraftChange: (docId: string, draft: { title: string; contentHtml: string; tags: string[] }) => void;
+  onUpdateChapterMeta: (
+    docId: string,
+    patch: { summary?: string; chapterGoal?: string; status?: DocumentStatus },
+  ) => void;
+  onGenerateSummary: (docId: string, title: string, text: string) => Promise<string | null>;
   onChangeNotebook: (docId: string, notebookId: string | null) => void;
   onToggleStar: (docId: string, nextStar: boolean) => void;
   onRestoreTrashed: (docId: string) => void;
@@ -86,8 +96,11 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
       onToggleCompanion,
       onToggleFontFamily,
       onOpenSnapshots,
+      onOpenConsistencyCheck,
       onOpenAiSettings,
       onDraftChange,
+      onUpdateChapterMeta,
+      onGenerateSummary,
       onChangeNotebook,
       onToggleStar,
       onRestoreTrashed,
@@ -102,6 +115,11 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
     const [addingTag, setAddingTag] = useState(false);
     const [liveHtml, setLiveHtml] = useState(document?.contentHtml ?? '');
     const [liveText, setLiveText] = useState(document?.contentText ?? '');
+    const [metaExpanded, setMetaExpanded] = useState(false);
+    const [summaryText, setSummaryText] = useState(document?.summary ?? '');
+    const [goalText, setGoalText] = useState(document?.chapterGoal ?? '');
+    const [docStatus, setDocStatus] = useState<DocumentStatus>(document?.status ?? 'draft');
+    const [summarizing, setSummarizing] = useState(false);
 
     const docIdRef = React.useRef<string | null>(document?.id ?? null);
     const titleRef = React.useRef(title);
@@ -177,6 +195,9 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
       setTags(nextTags);
       setLiveHtml(nextHtml);
       setLiveText(document?.contentText ?? extractPlainText(nextHtml));
+      setSummaryText(document?.summary ?? '');
+      setGoalText(document?.chapterGoal ?? '');
+      setDocStatus(document?.status ?? 'draft');
       setAddingTag(false);
       setTagInput('');
 
@@ -337,6 +358,19 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
               )}
 
               <OutlinePopover editor={editor} />
+
+              {document && !document.isTrashed && (
+                <button
+                  type="button"
+                  onClick={onOpenConsistencyCheck}
+                  title="设定与剧情一致性巡检"
+                  className="px-2 py-1.5 rounded-lg text-xs flex items-center gap-1 cursor-pointer hover:opacity-80"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">巡检</span>
+                </button>
+              )}
 
               {document && (
                 <button
@@ -527,6 +561,150 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
                   ))}
               </div>
 
+              {/* 可折叠章节元信息条（状态 / 本章目标 / 前情摘要） */}
+              {!document.isTrashed && (
+                <div className="no-print mb-6">
+                  <button
+                    type="button"
+                    onClick={() => setMetaExpanded((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] cursor-pointer transition-colors hover:opacity-90"
+                    style={{
+                      backgroundColor: metaExpanded ? 'var(--accent-soft)' : 'var(--bg-list)',
+                      color: metaExpanded ? 'var(--accent)' : 'var(--text-muted)',
+                    }}
+                  >
+                    {metaExpanded ? (
+                      <ChevronDown className="w-3 h-3" />
+                    ) : (
+                      <ChevronRight className="w-3 h-3" />
+                    )}
+                    <span>
+                      {docStatus === 'done'
+                        ? '已定稿'
+                        : docStatus === 'revising'
+                          ? '精修中'
+                          : '草稿'}
+                    </span>
+                    <span className="opacity-50">·</span>
+                    <span className="truncate max-w-[360px]">
+                      {summaryText
+                        ? `摘要：${summaryText}`
+                        : goalText
+                          ? `目标：${goalText}`
+                          : '展开章节摘要与写作目标（供 AI 跨章记忆）'}
+                    </span>
+                  </button>
+
+                  {metaExpanded && (
+                    <div
+                      className="mt-2 p-3.5 rounded-xl border space-y-2.5 animate-fade-up"
+                      style={{
+                        backgroundColor: 'var(--bg-list)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1">
+                          {(
+                            [
+                              { id: 'draft', label: '草稿' },
+                              { id: 'revising', label: '精修中' },
+                              { id: 'done', label: '已定稿' },
+                            ] as const
+                          ).map((st) => (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => {
+                                setDocStatus(st.id);
+                                onUpdateChapterMeta(document.id, { status: st.id });
+                              }}
+                              className="px-2 py-0.5 rounded-md text-[11px] cursor-pointer transition-colors"
+                              style={
+                                docStatus === st.id
+                                  ? {
+                                      backgroundColor: 'var(--accent)',
+                                      color: 'var(--accent-text)',
+                                    }
+                                  : {
+                                      backgroundColor: 'var(--bg-surface)',
+                                      color: 'var(--text-secondary)',
+                                    }
+                              }
+                            >
+                              {st.label}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={summarizing}
+                          onClick={async () => {
+                            setSummarizing(true);
+                            try {
+                              const generated = await onGenerateSummary(
+                                document.id,
+                                titleRef.current,
+                                textRef.current,
+                              );
+                              if (generated !== null) {
+                                setSummaryText(generated);
+                              }
+                            } finally {
+                              setSummarizing(false);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer disabled:opacity-50"
+                          style={{
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--accent)',
+                          }}
+                        >
+                          {summarizing ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-3 h-3" />
+                          )}
+                          AI 一键生成前情摘要
+                        </button>
+                      </div>
+
+                      <input
+                        type="text"
+                        value={goalText}
+                        onChange={(e) => setGoalText(e.target.value)}
+                        onBlur={() =>
+                          onUpdateChapterMeta(document.id, { chapterGoal: goalText })
+                        }
+                        placeholder="本章目标 / 核心冲突（例如：主角在茶馆发现怀表来历，与线人决裂）"
+                        className="w-full px-3 py-1.5 rounded-lg text-xs border outline-none"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+
+                      <textarea
+                        rows={2}
+                        value={summaryText}
+                        onChange={(e) => setSummaryText(e.target.value)}
+                        onBlur={() =>
+                          onUpdateChapterMeta(document.id, { summary: summaryText })
+                        }
+                        placeholder="本章前情摘要（写下一章时，AI 续写与伴侣会自动读取同笔记本前文摘要）"
+                        className="w-full px-3 py-1.5 rounded-lg text-xs border outline-none resize-none leading-relaxed"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* 富文本编辑器 */}
               <EditorContent editor={editor} />
             </article>
@@ -539,6 +717,7 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
             <SelectionAiBubble editor={editor} onNeedAiConfig={onOpenAiSettings} />
             <SlashCommandMenu
               editor={editor}
+              documentId={document.id}
               documentTitle={title}
               onNeedAiConfig={onOpenAiSettings}
               continueTriggerSeq={continueTriggerSeq}

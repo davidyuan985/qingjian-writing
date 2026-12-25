@@ -141,5 +141,19 @@ export function createDatabase(dbPath: string): AppDatabase {
     CREATE INDEX IF NOT EXISTS idx_lore_messages_user ON lore_messages(user_id, created_at ASC);
   `);
 
+  // 兼容已有数据库的增量列迁移
+  ensureColumn(db, 'documents', 'summary', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'documents', 'chapter_goal', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'documents', 'status', "TEXT NOT NULL DEFAULT 'draft'");
+  ensureColumn(db, 'ai_configs', 'profiles_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn(db, 'ai_configs', 'active_profile_id', "TEXT NOT NULL DEFAULT ''");
+
   return db;
+}
+
+function ensureColumn(db: AppDatabase, table: string, column: string, definition: string) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
+  }
 }

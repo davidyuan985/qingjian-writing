@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { X, Loader2, CheckCircle2, AlertCircle, KeyRound, ShieldCheck } from 'lucide-react';
-import type { AiConfigDto } from '../../shared/types';
+import { X, Loader2, CheckCircle2, AlertCircle, KeyRound, ShieldCheck, Plus, Trash2 } from 'lucide-react';
+import type { AiConfigDto, AiModelProfileDto } from '../../shared/types';
 import { api } from '../lib/api';
 
 interface AiSettingsModalProps {
@@ -54,6 +54,10 @@ export function AiSettingsModal({ open, onClose, onSaved }: AiSettingsModalProps
   const [systemPrompt, setSystemPrompt] = useState('');
   const [serverDefaultAvailable, setServerDefaultAvailable] = useState(false);
   const [serverDefaultModel, setServerDefaultModel] = useState('');
+  const [profiles, setProfiles] = useState<AiModelProfileDto[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState('');
+  const [profileName, setProfileName] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -82,6 +86,9 @@ export function AiSettingsModal({ open, onClose, onSaved }: AiSettingsModalProps
         setApiKeyMasked(config.apiKeyMasked);
         setServerDefaultAvailable(config.serverDefaultAvailable);
         setServerDefaultModel(config.serverDefaultModel);
+        setProfiles(config.profiles || []);
+        setActiveProfileId(config.activeProfileId || '');
+        setProfileName('');
       })
       .catch((err) => {
         setError(err instanceof Error ? err.message : '加载设置失败');
@@ -90,6 +97,57 @@ export function AiSettingsModal({ open, onClose, onSaved }: AiSettingsModalProps
   }, [open]);
 
   if (!open) return null;
+
+  const handleSaveAsProfile = async () => {
+    const trimmedName = profileName.trim();
+    if (!trimmedName || !baseUrl.trim() || !model.trim()) {
+      setError('保存为档位时，请填写档位名称、Base URL 和模型名称');
+      return;
+    }
+    setSavingProfile(true);
+    setError('');
+    try {
+      const { config } = await api.ai.createProfile({
+        name: trimmedName,
+        baseUrl: baseUrl.trim(),
+        apiKey: apiKeyInput.trim() || undefined,
+        reuseCurrentKey: !apiKeyInput.trim() && hasApiKey && !clearApiKey,
+        model: model.trim(),
+        temperature,
+        systemPrompt: systemPrompt.trim(),
+      });
+      setProfiles(config.profiles || []);
+      setActiveProfileId(config.activeProfileId || '');
+      setProfileName('');
+      onSaved(config);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '保存档位失败');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleActivateProfile = async (id: string) => {
+    try {
+      const { config } = await api.ai.activateProfile(id);
+      setProfiles(config.profiles || []);
+      setActiveProfileId(config.activeProfileId || '');
+      onSaved(config);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '切换档位失败');
+    }
+  };
+
+  const handleDeleteProfile = async (id: string) => {
+    try {
+      const { config } = await api.ai.deleteProfile(id);
+      setProfiles(config.profiles || []);
+      setActiveProfileId(config.activeProfileId || '');
+      onSaved(config);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '删除档位失败');
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -190,6 +248,94 @@ export function AiSettingsModal({ open, onClose, onSaved }: AiSettingsModalProps
                 </span>
               </div>
             )}
+
+            {/* 已保存多模型档位 */}
+            <div
+              className="p-3 rounded-xl border space-y-2"
+              style={{ backgroundColor: 'var(--bg-list)', borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  多模型快捷档位（写作中可随时切换）
+                </span>
+                {activeProfileId && (
+                  <button
+                    type="button"
+                    onClick={() => void handleActivateProfile('default')}
+                    className="text-[11px] underline cursor-pointer"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    切回默认配置
+                  </button>
+                )}
+              </div>
+              {profiles.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {profiles.map((p) => {
+                    const active = p.id === activeProfileId;
+                    return (
+                      <div
+                        key={p.id}
+                        className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 rounded-lg text-xs border"
+                        style={
+                          active
+                            ? {
+                                backgroundColor: 'var(--accent)',
+                                borderColor: 'var(--accent)',
+                                color: 'var(--accent-text)',
+                              }
+                            : {
+                                backgroundColor: 'var(--bg-surface)',
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--text-primary)',
+                              }
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void handleActivateProfile(p.id)}
+                          className="cursor-pointer"
+                          title={`${p.model} (${p.baseUrl})`}
+                        >
+                          {p.name}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteProfile(p.id)}
+                          title="删除档位"
+                          className="p-0.5 opacity-70 hover:opacity-100 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={profileName}
+                  onChange={(e) => setProfileName(e.target.value)}
+                  placeholder="把下方配置另存为档位（如：快写润色 / 深度推理）"
+                  className="flex-1 px-2.5 py-1.5 rounded-lg text-xs border outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={savingProfile || !profileName.trim()}
+                  onClick={() => void handleSaveAsProfile()}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-45 shrink-0"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  <Plus className="w-3 h-3" /> 存为档位
+                </button>
+              </div>
+            </div>
 
             {/* 快捷预设 */}
             <div>

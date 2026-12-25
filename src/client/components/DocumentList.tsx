@@ -140,8 +140,22 @@ export function DocumentList({
                 }
               >
                 <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-[13.5px] font-medium leading-snug line-clamp-1">
-                    {doc.title || '无标题文档'}
+                  <h3 className="text-[13.5px] font-medium leading-snug line-clamp-1 flex items-center gap-1.5">
+                    {doc.status === 'done' && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        title="已定稿"
+                        style={{ backgroundColor: 'var(--accent)' }}
+                      />
+                    )}
+                    {doc.status === 'revising' && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        title="精修中"
+                        style={{ backgroundColor: 'var(--warning)' }}
+                      />
+                    )}
+                    <span className="truncate">{doc.title || '无标题文档'}</span>
                   </h3>
                   <div className="flex items-center gap-0.5 shrink-0">
                     {!isTrashView ? (

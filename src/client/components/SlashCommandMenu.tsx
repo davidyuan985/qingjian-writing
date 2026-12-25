@@ -23,6 +23,7 @@ import { api } from '../lib/api';
 
 interface SlashCommandMenuProps {
   editor: Editor | null;
+  documentId?: string;
   documentTitle: string;
   onNeedAiConfig: () => void;
   continueTriggerSeq: number;
@@ -40,6 +41,7 @@ interface CommandItem {
 
 export function SlashCommandMenu({
   editor,
+  documentId,
   documentTitle,
   onNeedAiConfig,
   continueTriggerSeq,
@@ -106,6 +108,7 @@ export function SlashCommandMenu({
           contextBefore,
           instruction,
           title: documentTitle,
+          documentId,
         },
         (event) => {
           if (event.error) setAiError(event.error);

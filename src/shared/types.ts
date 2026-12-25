@@ -39,11 +39,16 @@ export interface TagCount {
   count: number;
 }
 
+export type DocumentStatus = 'draft' | 'revising' | 'done';
+
 export interface DocumentSummaryDto {
   id: string;
   notebookId: string | null;
   title: string;
   excerpt: string;
+  summary: string;
+  chapterGoal: string;
+  status: DocumentStatus;
   tags: string[];
   isStarred: boolean;
   isTrashed: boolean;
@@ -74,6 +79,17 @@ export interface SnapshotDto extends SnapshotSummaryDto {
   contentText: string;
 }
 
+export interface AiModelProfileDto {
+  id: string;
+  name: string;
+  baseUrl: string;
+  model: string;
+  temperature: number;
+  systemPrompt: string;
+  hasApiKey: boolean;
+  apiKeyMasked: string;
+}
+
 export interface AiConfigDto {
   baseUrl: string;
   model: string;
@@ -84,6 +100,8 @@ export interface AiConfigDto {
   usingServerDefault: boolean;
   serverDefaultAvailable: boolean;
   serverDefaultModel: string;
+  activeProfileId: string;
+  profiles: AiModelProfileDto[];
   updatedAt: string | null;
 }
 
@@ -150,6 +168,9 @@ export interface BackupDocumentItem {
   notebookName: string | null;
   title: string;
   contentHtml: string;
+  summary?: string;
+  chapterGoal?: string;
+  status?: DocumentStatus;
   tags: string[];
   isStarred: boolean;
   createdAt: string;

@@ -3,6 +3,7 @@ import type {
   AiConfigDto,
   AiContinueMode,
   AiMessageDto,
+  AiModelProfileDto,
   AiRewriteAction,
   AiTone,
 } from '../../shared/types.js';
@@ -19,6 +20,16 @@ import {
   type OpenAiRequestConfig,
 } from '../utils/openaiProxy.js';
 
+interface StoredAiProfile {
+  id: string;
+  name: string;
+  baseUrl: string;
+  apiKeyEncrypted: string;
+  model: string;
+  temperature: number;
+  systemPrompt: string;
+}
+
 interface AiConfigRow {
   user_id: string;
   base_url: string;
@@ -26,6 +37,8 @@ interface AiConfigRow {
   model: string;
   temperature: number;
   system_prompt: string;
+  profiles_json?: string;
+  active_profile_id?: string;
   updated_at: string;
 }
 
@@ -52,33 +65,73 @@ function getServerDefaultAvailable(config: AppConfig): boolean {
   return Boolean(config.defaultAi.baseUrl && config.defaultAi.model);
 }
 
-function resolveUserAiConfig(
+function parseStoredProfiles(raw: string | undefined): StoredAiProfile[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((x): x is StoredAiProfile => Boolean(x && typeof x === 'object' && typeof (x as StoredAiProfile).id === 'string'))
+      .slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+
+export function resolveUserAiConfig(
   db: AppDatabase,
   userId: string,
   config: AppConfig,
 ): { requestConfig: OpenAiRequestConfig; systemPrompt: string } | null {
   const row = db
     .prepare('SELECT * FROM ai_configs WHERE user_id = ?')
-    .get(userId) as AiConfigRow | undefined;
+    .get(userId) as unknown as AiConfigRow | undefined;
 
-  if (row && row.base_url.trim() && row.model.trim()) {
-    let apiKey = '';
-    if (row.api_key_encrypted) {
-      try {
-        apiKey = decryptSecret(row.api_key_encrypted, config.appSecret);
-      } catch {
-        apiKey = '';
+  if (row) {
+    const profiles = parseStoredProfiles(row.profiles_json);
+    const activeProfileId = row.active_profile_id?.trim() || '';
+    if (activeProfileId) {
+      const matched = profiles.find((p) => p.id === activeProfileId);
+      if (matched && matched.baseUrl.trim() && matched.model.trim()) {
+        let apiKey = '';
+        if (matched.apiKeyEncrypted) {
+          try {
+            apiKey = decryptSecret(matched.apiKeyEncrypted, config.appSecret);
+          } catch {
+            apiKey = '';
+          }
+        }
+        return {
+          requestConfig: {
+            baseUrl: matched.baseUrl.trim(),
+            apiKey,
+            model: matched.model.trim(),
+            temperature: typeof matched.temperature === 'number' ? matched.temperature : 0.7,
+          },
+          systemPrompt: matched.systemPrompt?.trim() || row.system_prompt?.trim() || DEFAULT_WRITING_SYSTEM,
+        };
       }
     }
-    return {
-      requestConfig: {
-        baseUrl: row.base_url.trim(),
-        apiKey,
-        model: row.model.trim(),
-        temperature: typeof row.temperature === 'number' ? row.temperature : 0.7,
-      },
-      systemPrompt: row.system_prompt?.trim() || DEFAULT_WRITING_SYSTEM,
-    };
+
+    if (row.base_url.trim() && row.model.trim()) {
+      let apiKey = '';
+      if (row.api_key_encrypted) {
+        try {
+          apiKey = decryptSecret(row.api_key_encrypted, config.appSecret);
+        } catch {
+          apiKey = '';
+        }
+      }
+      return {
+        requestConfig: {
+          baseUrl: row.base_url.trim(),
+          apiKey,
+          model: row.model.trim(),
+          temperature: typeof row.temperature === 'number' ? row.temperature : 0.7,
+        },
+        systemPrompt: row.system_prompt?.trim() || DEFAULT_WRITING_SYSTEM,
+      };
+    }
   }
 
   if (getServerDefaultAvailable(config)) {
@@ -112,8 +165,37 @@ function toAiConfigDto(
       apiKeyMasked = '';
     }
   }
+
+  const storedProfiles = parseStoredProfiles(row?.profiles_json);
+  const profiles: AiModelProfileDto[] = storedProfiles.map((p) => {
+    let pHasKey = false;
+    let pMasked = '';
+    if (p.apiKeyEncrypted) {
+      try {
+        const plain = decryptSecret(p.apiKeyEncrypted, config.appSecret);
+        pHasKey = Boolean(plain);
+        pMasked = maskApiKey(plain);
+      } catch {
+        pHasKey = false;
+      }
+    }
+    return {
+      id: p.id,
+      name: p.name,
+      baseUrl: p.baseUrl,
+      model: p.model,
+      temperature: typeof p.temperature === 'number' ? p.temperature : 0.7,
+      systemPrompt: p.systemPrompt || '',
+      hasApiKey: pHasKey,
+      apiKeyMasked: pMasked,
+    };
+  });
+
+  const activeProfileId = row?.active_profile_id?.trim() || '';
+  const hasActiveProfile = Boolean(activeProfileId && profiles.some((p) => p.id === activeProfileId));
   const serverDefaultAvailable = getServerDefaultAvailable(config);
-  const usingServerDefault = !(row && row.base_url.trim() && row.model.trim()) && serverDefaultAvailable;
+  const usingServerDefault =
+    !hasActiveProfile && !(row && row.base_url.trim() && row.model.trim()) && serverDefaultAvailable;
 
   return {
     baseUrl: row?.base_url ?? '',
@@ -125,8 +207,53 @@ function toAiConfigDto(
     usingServerDefault,
     serverDefaultAvailable,
     serverDefaultModel: serverDefaultAvailable ? config.defaultAi.model : '',
+    activeProfileId: hasActiveProfile ? activeProfileId : '',
+    profiles,
     updatedAt: row?.updated_at ?? null,
   };
+}
+
+function buildChapterMemoryContext(
+  db: AppDatabase,
+  userId: string,
+  documentId?: string,
+): string {
+  if (!documentId) return '';
+  const current = db
+    .prepare('SELECT id, notebook_id, chapter_goal, created_at FROM documents WHERE id = ? AND user_id = ?')
+    .get(documentId, userId) as
+    | { id: string; notebook_id: string | null; chapter_goal: string; created_at: string }
+    | undefined;
+  if (!current) return '';
+
+  const parts: string[] = [];
+  if (current.chapter_goal?.trim()) {
+    parts.push(`【本章写作目标】\n${current.chapter_goal.trim()}`);
+  }
+
+  if (current.notebook_id) {
+    const siblings = db
+      .prepare(
+        `SELECT title, summary, excerpt FROM documents
+         WHERE user_id = ? AND notebook_id = ? AND is_trashed = 0 AND id != ?
+         ORDER BY updated_at DESC
+         LIMIT 2`,
+      )
+      .all(userId, current.notebook_id, current.id) as unknown as Array<{
+      title: string;
+      summary: string;
+      excerpt: string;
+    }>;
+
+    if (siblings.length > 0) {
+      const lines = siblings
+        .reverse()
+        .map((s) => `- 《${s.title}》：${(s.summary?.trim() || s.excerpt || '').slice(0, 260)}`);
+      parts.push(`【同笔记本前文脉络】\n${lines.join('\n')}`);
+    }
+  }
+
+  return parts.join('\n\n');
 }
 
 function initSse(res: Response) {
@@ -329,6 +456,142 @@ export function createAiRouter(db: AppDatabase, config: AppConfig): Router {
     res.json({ config: toAiConfigDto(updated, config) });
   });
 
+  // 保存多模型档位
+  router.post('/profiles', (req: AuthRequest, res) => {
+    const userId = req.user!.id;
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 40) : '';
+    const rawBaseUrl = typeof req.body?.baseUrl === 'string' ? req.body.baseUrl.trim() : '';
+    const model = typeof req.body?.model === 'string' ? req.body.model.trim().slice(0, 120) : '';
+    if (!name || !rawBaseUrl || !model) {
+      res.status(400).json({ error: '请填写档位名称、Base URL 和模型名称' });
+      return;
+    }
+
+    let baseUrl = '';
+    try {
+      baseUrl = normalizeBaseUrl(rawBaseUrl);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Base URL 无效' });
+      return;
+    }
+
+    const existing = db
+      .prepare('SELECT * FROM ai_configs WHERE user_id = ?')
+      .get(userId) as unknown as AiConfigRow | undefined;
+    const profiles = parseStoredProfiles(existing?.profiles_json);
+
+    const tempNum = Number(req.body?.temperature);
+    const temperature =
+      Number.isFinite(tempNum) && tempNum >= 0 && tempNum <= 2
+        ? Math.round(tempNum * 100) / 100
+        : 0.7;
+    const systemPrompt =
+      typeof req.body?.systemPrompt === 'string' ? req.body.systemPrompt.trim().slice(0, 2000) : '';
+    const incomingApiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : '';
+    const reuseCurrentKey = req.body?.reuseCurrentKey === true;
+
+    let apiKeyEncrypted = '';
+    if (incomingApiKey) {
+      apiKeyEncrypted = encryptSecret(incomingApiKey, config.appSecret);
+    } else if (reuseCurrentKey && existing?.api_key_encrypted) {
+      apiKeyEncrypted = existing.api_key_encrypted;
+    }
+
+    const profileId = generateId();
+    const nextProfiles: StoredAiProfile[] = [
+      ...profiles.slice(0, 11),
+      {
+        id: profileId,
+        name,
+        baseUrl,
+        apiKeyEncrypted,
+        model,
+        temperature,
+        systemPrompt,
+      },
+    ];
+
+    const now = new Date().toISOString();
+    if (existing) {
+      db.prepare(
+        `UPDATE ai_configs SET profiles_json = ?, active_profile_id = ?, updated_at = ? WHERE user_id = ?`,
+      ).run(JSON.stringify(nextProfiles), profileId, now, userId);
+    } else {
+      db.prepare(
+        `INSERT INTO ai_configs (user_id, base_url, api_key_encrypted, model, temperature, system_prompt, profiles_json, active_profile_id, updated_at)
+         VALUES (?, '', '', '', 0.7, '', ?, ?, ?)`,
+      ).run(userId, JSON.stringify(nextProfiles), profileId, now);
+    }
+
+    const updated = db
+      .prepare('SELECT * FROM ai_configs WHERE user_id = ?')
+      .get(userId) as unknown as AiConfigRow;
+    res.status(201).json({ config: toAiConfigDto(updated, config) });
+  });
+
+  // 切换当前激活模型档位（id='default' 恢复默认配置）
+  router.post('/profiles/:id/activate', (req: AuthRequest, res) => {
+    const userId = req.user!.id;
+    const targetId = req.params.id;
+    const existing = db
+      .prepare('SELECT * FROM ai_configs WHERE user_id = ?')
+      .get(userId) as unknown as AiConfigRow | undefined;
+
+    const now = new Date().toISOString();
+    if (!existing) {
+      res.json({ config: toAiConfigDto(undefined, config) });
+      return;
+    }
+
+    if (targetId === 'default') {
+      db.prepare('UPDATE ai_configs SET active_profile_id = ?, updated_at = ? WHERE user_id = ?').run(
+        '',
+        now,
+        userId,
+      );
+    } else {
+      const profiles = parseStoredProfiles(existing.profiles_json);
+      if (!profiles.some((p) => p.id === targetId)) {
+        res.status(404).json({ error: '未找到该模型档位' });
+        return;
+      }
+      db.prepare('UPDATE ai_configs SET active_profile_id = ?, updated_at = ? WHERE user_id = ?').run(
+        targetId,
+        now,
+        userId,
+      );
+    }
+
+    const updated = db
+      .prepare('SELECT * FROM ai_configs WHERE user_id = ?')
+      .get(userId) as unknown as AiConfigRow;
+    res.json({ config: toAiConfigDto(updated, config) });
+  });
+
+  // 删除模型档位
+  router.delete('/profiles/:id', (req: AuthRequest, res) => {
+    const userId = req.user!.id;
+    const targetId = req.params.id;
+    const existing = db
+      .prepare('SELECT * FROM ai_configs WHERE user_id = ?')
+      .get(userId) as unknown as AiConfigRow | undefined;
+    if (!existing) {
+      res.status(404).json({ error: '未找到该模型档位' });
+      return;
+    }
+    const profiles = parseStoredProfiles(existing.profiles_json).filter((p) => p.id !== targetId);
+    const nextActive = existing.active_profile_id === targetId ? '' : existing.active_profile_id || '';
+    const now = new Date().toISOString();
+    db.prepare(
+      'UPDATE ai_configs SET profiles_json = ?, active_profile_id = ?, updated_at = ? WHERE user_id = ?',
+    ).run(JSON.stringify(profiles), nextActive, now, userId);
+
+    const updated = db
+      .prepare('SELECT * FROM ai_configs WHERE user_id = ?')
+      .get(userId) as unknown as AiConfigRow;
+    res.json({ config: toAiConfigDto(updated, config) });
+  });
+
   router.post('/test', async (req: AuthRequest, res) => {
     const userId = req.user!.id;
     const existing = db
@@ -439,18 +702,29 @@ export function createAiRouter(db: AppDatabase, config: AppConfig): Router {
     const instruction =
       typeof req.body?.instruction === 'string' ? req.body.instruction : '';
     const title = typeof req.body?.title === 'string' ? req.body.title : '';
+    const documentId = typeof req.body?.documentId === 'string' ? req.body.documentId : undefined;
 
     if (mode === 'continue' && !contextBefore.trim() && !title.trim()) {
       res.status(400).json({ error: '请先写下一两句话或标题，再使用 AI 续写' });
       return;
     }
 
+    const chapterMemory = buildChapterMemoryContext(db, req.user!.id, documentId);
+    const matchedLore = formatMatchedLoreContext(db, req.user!.id, `${title}\n${contextBefore}`);
+    const enrichedSystem = [
+      resolved.systemPrompt,
+      chapterMemory,
+      matchedLore ? `【自动关联的设定卡片】\n${matchedLore}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
     const messages = buildContinueMessages({
       mode,
       contextBefore,
       instruction,
       title,
-      systemPrompt: resolved.systemPrompt,
+      systemPrompt: enrichedSystem,
     });
 
     initSse(res);
@@ -577,6 +851,10 @@ export function createAiRouter(db: AppDatabase, config: AppConfig): Router {
       systemContent += `\n\n你正在协助用户写作当前文档。\n文档标题：《${liveTitle || '无标题文档'}》\n${
         clipped ? `文档正文：\n---\n${clipped}\n---` : '（当前正文尚为空）'
       }\n请紧扣上述内容给出实用、清晰、可直接用于文章的建议或文字。`;
+      const chapterMemory = buildChapterMemoryContext(db, userId, docId);
+      if (chapterMemory) {
+        systemContent += `\n\n${chapterMemory}`;
+      }
       const matchedLore = formatMatchedLoreContext(db, userId, `${liveTitle}\n${clipped}\n${prompt}`);
       if (matchedLore) {
         systemContent += `\n\n【自动关联的相关设定卡片】\n${matchedLore}`;
@@ -639,6 +917,157 @@ export function createAiRouter(db: AppDatabase, config: AppConfig): Router {
     } catch (err) {
       if (!controller.signal.aborted) {
         writeSse(res, { error: err instanceof Error ? err.message : 'AI 对话生成失败' });
+      }
+    } finally {
+      if (!res.writableEnded) res.end();
+    }
+  });
+
+  // 一键生成章节前情摘要并自动写入 documents.summary
+  router.post('/summarize/:documentId', async (req: AuthRequest, res) => {
+    const userId = req.user!.id;
+    const docId = req.params.documentId;
+    const doc = db
+      .prepare('SELECT id, title, content_text FROM documents WHERE id = ? AND user_id = ?')
+      .get(docId, userId) as { id: string; title: string; content_text: string } | undefined;
+    if (!doc) {
+      res.status(404).json({ error: '未找到该文档' });
+      return;
+    }
+
+    const resolved = resolveUserAiConfig(db, userId, config);
+    if (!resolved) {
+      res.status(400).json({ error: '尚未配置 AI 模型，请先前往「AI 模型设置」' });
+      return;
+    }
+
+    const liveTitle =
+      typeof req.body?.documentTitle === 'string' ? req.body.documentTitle.trim() : doc.title;
+    const liveContent =
+      typeof req.body?.documentContent === 'string' ? req.body.documentContent : doc.content_text;
+    if (!liveContent.trim()) {
+      res.status(400).json({ error: '当前文章内容为空，请先写一段文字再生成摘要' });
+      return;
+    }
+
+    try {
+      let summary = '';
+      await streamOpenAiChat({
+        config: resolved.requestConfig,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是专业的中文文学与内容编辑，请为当前章节提炼精炼的前情摘要，保留关键人物、事件推进与埋下的伏笔，控制在 100～160 字内。只输出纯文本摘要，不要加标题或引号。',
+          },
+          {
+            role: 'user',
+            content: `标题：《${liveTitle || '无标题文档'}》\n\n正文：\n${liveContent.trim().slice(0, 12000)}`,
+          },
+        ],
+        onDelta: (delta) => {
+          summary += delta;
+        },
+      });
+      const cleaned = summary.trim().slice(0, 600);
+      db.prepare('UPDATE documents SET summary = ?, updated_at = ? WHERE id = ? AND user_id = ?').run(
+        cleaned,
+        new Date().toISOString(),
+        docId,
+        userId,
+      );
+      res.json({ summary: cleaned });
+    } catch (err) {
+      res.status(502).json({ error: err instanceof Error ? err.message : '生成摘要失败' });
+    }
+  });
+
+  // 设定一致性巡检（SSE 流式）
+  router.post('/consistency-check/:documentId', async (req: AuthRequest, res) => {
+    const userId = req.user!.id;
+    const docId = req.params.documentId;
+    const doc = db
+      .prepare('SELECT id, title, content_text FROM documents WHERE id = ? AND user_id = ?')
+      .get(docId, userId) as { id: string; title: string; content_text: string } | undefined;
+    if (!doc) {
+      res.status(404).json({ error: '未找到该文档' });
+      return;
+    }
+
+    const resolved = resolveUserAiConfig(db, userId, config);
+    if (!resolved) {
+      res.status(400).json({ error: '尚未配置 AI 模型，请先前往「AI 模型设置」' });
+      return;
+    }
+
+    const liveTitle =
+      typeof req.body?.documentTitle === 'string' ? req.body.documentTitle.trim() : doc.title;
+    const liveContent =
+      typeof req.body?.documentContent === 'string' ? req.body.documentContent : doc.content_text;
+    if (!liveContent.trim()) {
+      res.status(400).json({ error: '当前正文为空，无需巡检' });
+      return;
+    }
+
+    const chapterMemory = buildChapterMemoryContext(db, userId, docId);
+    const allLoreRows = db
+      .prepare('SELECT category, name, aliases_json, summary, content FROM lore_cards WHERE user_id = ? ORDER BY updated_at DESC LIMIT 20')
+      .all(userId) as unknown as Array<{
+      category: string;
+      name: string;
+      aliases_json: string;
+      summary: string;
+      content: string;
+    }>;
+
+    const loreContext =
+      allLoreRows.length > 0
+        ? allLoreRows
+            .map((r) => `- [${r.category}] ${r.name}：${[r.summary, r.content].filter(Boolean).join('；').slice(0, 500)}`)
+            .join('\n')
+        : '（作者暂未建立设定卡片，请重点检查本章内部逻辑、人物称呼与时间线自洽性）';
+
+    const messages: ChatMessage[] = [
+      {
+        role: 'system',
+        content: [
+          '你是「清笺」的资深剧情校对与设定一致性审计编辑。请严格对照设定集与前文脉络，审查当前章节是否存在「吃设定」或逻辑矛盾。',
+          '请按以下清晰的 Markdown 结构输出：',
+          '1. **总体自洽度结论**（一句话概括）',
+          '2. **发现的潜在冲突 / 疑点**（按「高风险 / 轻度留意」标注，引用原文片段 + 违背了哪条设定/前文 + 建议修法；若未发现明显冲突请明确说明）',
+          '3. **细节与伏笔提醒**（1～3 条可顺手强化的衔接建议）',
+        ].join('\n'),
+      },
+      {
+        role: 'user',
+        content: [
+          `【当前待检章节】《${liveTitle || '无标题文档'}》`,
+          chapterMemory,
+          `【设定集参考】\n${loreContext}`,
+          `【本章正文】\n${liveContent.trim().slice(0, 12000)}`,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+      },
+    ];
+
+    initSse(res);
+    const controller = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) controller.abort();
+    });
+
+    try {
+      await streamOpenAiChat({
+        config: resolved.requestConfig,
+        messages,
+        signal: controller.signal,
+        onDelta: (delta) => writeSse(res, { delta }),
+      });
+      writeSse(res, { done: true });
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        writeSse(res, { error: err instanceof Error ? err.message : '一致性巡检失败' });
       }
     } finally {
       if (!res.writableEnded) res.end();

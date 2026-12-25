@@ -18,6 +18,7 @@ import {
   Lightbulb,
 } from 'lucide-react';
 import type {
+  AiModelProfileDto,
   LoreCardDto,
   LoreCategory,
   LoreDiscussMode,
@@ -27,6 +28,9 @@ import { api } from '../lib/api';
 
 interface LoreRoomViewProps {
   modelLabel: string;
+  profiles?: AiModelProfileDto[];
+  activeProfileId?: string;
+  onActivateProfile?: (profileId: string) => void;
   onNeedAiConfig: () => void;
   onToast: (text: string, type?: 'info' | 'error') => void;
 }
@@ -72,7 +76,14 @@ const DISCUSS_MODES: Array<{
   },
 ];
 
-export function LoreRoomView({ modelLabel, onNeedAiConfig, onToast }: LoreRoomViewProps) {
+export function LoreRoomView({
+  modelLabel,
+  profiles = [],
+  activeProfileId = '',
+  onActivateProfile,
+  onNeedAiConfig,
+  onToast,
+}: LoreRoomViewProps) {
   const [cards, setCards] = useState<LoreCardDto[]>([]);
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<'all' | LoreCategory>('all');
@@ -438,12 +449,30 @@ export function LoreRoomView({ modelLabel, onNeedAiConfig, onToast }: LoreRoomVi
               <Sparkles className="w-4 h-4" style={{ color: 'var(--accent)' }} />
               设定讨论室
             </h2>
-            <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              {selectedCardIds.length > 0
-                ? `正在围绕已勾选的 ${selectedCardIds.length} 张设定卡讨论`
-                : '未勾选时自动参考最近 12 张设定卡'}
-              {modelLabel ? ` · 模型：${modelLabel}` : ''}
-            </p>
+            <div className="text-[11px] mt-0.5 flex items-center gap-2 flex-wrap" style={{ color: 'var(--text-muted)' }}>
+              <span>
+                {selectedCardIds.length > 0
+                  ? `正在围绕已勾选的 ${selectedCardIds.length} 张设定卡讨论`
+                  : '未勾选时自动参考最近 12 张设定卡'}
+              </span>
+              {profiles.length > 0 && onActivateProfile ? (
+                <select
+                  value={activeProfileId || 'default'}
+                  onChange={(e) => onActivateProfile(e.target.value)}
+                  className="bg-transparent border rounded px-1.5 py-0.5 text-[11px] outline-none cursor-pointer"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                >
+                  <option value="default">默认模型</option>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.model})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                modelLabel && <span>· 模型：{modelLabel}</span>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
             {DISCUSS_MODES.map((m) => (

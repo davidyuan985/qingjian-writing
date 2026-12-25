@@ -11,7 +11,7 @@ import {
   Square,
   FileText,
 } from 'lucide-react';
-import type { AiMessageDto } from '../../shared/types';
+import type { AiMessageDto, AiModelProfileDto } from '../../shared/types';
 import { api } from '../lib/api';
 
 interface AiCompanionPanelProps {
@@ -20,6 +20,9 @@ interface AiCompanionPanelProps {
   documentText: string;
   wordCount: number;
   modelLabel: string;
+  profiles?: AiModelProfileDto[];
+  activeProfileId?: string;
+  onActivateProfile?: (profileId: string) => void;
   onInsertAtEnd: (text: string) => void;
   onClose: () => void;
   onNeedAiConfig: () => void;
@@ -39,6 +42,9 @@ export function AiCompanionPanel({
   documentText,
   wordCount,
   modelLabel,
+  profiles = [],
+  activeProfileId = '',
+  onActivateProfile,
   onInsertAtEnd,
   onClose,
   onNeedAiConfig,
@@ -176,8 +182,26 @@ export function AiCompanionPanel({
             <Sparkles className="w-4 h-4" style={{ color: 'var(--accent)' }} />
             AI 写作伴侣
           </div>
-          <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            {modelLabel ? `当前模型：${modelLabel}` : '尚未配置模型'}
+          <div className="text-[11px] truncate mt-0.5 flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
+            {profiles.length > 0 && onActivateProfile ? (
+              <select
+                value={activeProfileId || 'default'}
+                onChange={(e) => onActivateProfile(e.target.value)}
+                className="bg-transparent border rounded px-1.5 py-0.5 text-[11px] outline-none cursor-pointer max-w-[190px] truncate"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              >
+                <option value="default">默认模型{modelLabel && !activeProfileId ? ` (${modelLabel})` : ''}</option>
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.model})
+                  </option>
+                ))}
+              </select>
+            ) : modelLabel ? (
+              `当前模型：${modelLabel}`
+            ) : (
+              '尚未配置模型'
+            )}
           </div>
         </div>
         <div className="flex items-center gap-1">

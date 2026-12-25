@@ -5,6 +5,7 @@ import type {
   AiRewriteAction,
   AiTone,
   DocumentDto,
+  DocumentStatus,
   DocumentSummaryDto,
   LoreCardDto,
   LoreCategory,
@@ -211,6 +212,9 @@ export const api = {
         title?: string;
         contentHtml?: string;
         notebookId?: string | null;
+        summary?: string;
+        chapterGoal?: string;
+        status?: DocumentStatus;
         tags?: string[];
         isStarred?: boolean;
       },
@@ -257,6 +261,27 @@ export const api = {
         method: 'PUT',
         body: JSON.stringify(payload),
       }),
+    createProfile: (payload: {
+      name: string;
+      baseUrl: string;
+      apiKey?: string;
+      reuseCurrentKey?: boolean;
+      model: string;
+      temperature: number;
+      systemPrompt: string;
+    }) =>
+      request<{ config: AiConfigDto }>('/api/ai/profiles', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    activateProfile: (profileId: string) =>
+      request<{ config: AiConfigDto }>(`/api/ai/profiles/${encodeURIComponent(profileId)}/activate`, {
+        method: 'POST',
+      }),
+    deleteProfile: (profileId: string) =>
+      request<{ config: AiConfigDto }>(`/api/ai/profiles/${encodeURIComponent(profileId)}`, {
+        method: 'DELETE',
+      }),
     test: (payload?: { baseUrl?: string; apiKey?: string; model?: string }) =>
       request<{ ok: boolean; latencyMs: number; reply: string; model: string }>('/api/ai/test', {
         method: 'POST',
@@ -280,10 +305,25 @@ export const api = {
         contextBefore: string;
         instruction?: string;
         title?: string;
+        documentId?: string;
       },
       onEvent: (event: SseEvent) => void,
       signal?: AbortSignal,
     ) => streamPost('/api/ai/continue', payload, onEvent, signal),
+    summarize: (
+      documentId: string,
+      payload: { documentTitle: string; documentContent: string },
+    ) =>
+      request<{ summary: string }>(`/api/ai/summarize/${documentId}`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    consistencyCheck: (
+      documentId: string,
+      payload: { documentTitle: string; documentContent: string },
+      onEvent: (event: SseEvent) => void,
+      signal?: AbortSignal,
+    ) => streamPost(`/api/ai/consistency-check/${documentId}`, payload, onEvent, signal),
     getChatHistory: (documentId: string) =>
       request<{ messages: AiMessageDto[] }>(`/api/ai/chat/${documentId}`),
     clearChatHistory: (documentId: string) =>

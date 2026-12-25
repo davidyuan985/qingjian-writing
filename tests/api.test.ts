@@ -375,4 +375,96 @@ describe('清笺 QingJian API 集成测试', () => {
     assert.equal(historyJson.messages[0].role, 'user');
     assert.equal(historyJson.messages[1].role, 'assistant');
   });
+
+  it('Phase 1：章节元信息、AI 摘要生成、设定一致性巡检与多模型档位切换', async () => {
+    // 更新章节目标与状态
+    const patchRes = await alice.fetch(`/api/documents/${aliceDocId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        chapterGoal: '在雨夜茶馆交代怀表线索',
+        status: 'revising',
+      }),
+    });
+    assert.equal(patchRes.status, 200);
+    const patched = (await patchRes.json()) as {
+      document: { chapterGoal: string; status: string };
+    };
+    assert.equal(patched.document.chapterGoal, '在雨夜茶馆交代怀表线索');
+    assert.equal(patched.document.status, 'revising');
+
+    // AI 一键生成并保存前情摘要
+    const sumRes = await alice.fetch(`/api/ai/summarize/${aliceDocId}`, {
+      method: 'POST',
+      body: JSON.stringify({
+        documentTitle: '春夜读雨',
+        documentContent: '窗外细雨如丝，案头一盏清茶，主角摩挲着旧怀表。',
+      }),
+    });
+    assert.equal(sumRes.status, 200);
+    const sumJson = (await sumRes.json()) as { summary: string };
+    assert.equal(sumJson.summary, '清风拂过纸面，文字渐次舒展。');
+
+    // 确认摘要已持久化到文档
+    const docCheck = (await (await alice.fetch(`/api/documents/${aliceDocId}`)).json()) as {
+      document: { summary: string };
+    };
+    assert.equal(docCheck.document.summary, '清风拂过纸面，文字渐次舒展。');
+
+    // 新建设定卡并执行一致性巡检 SSE
+    const cardRes = await alice.fetch('/api/lore/cards', {
+      method: 'POST',
+      body: JSON.stringify({
+        category: 'character',
+        name: '沈清言',
+        aliases: ['清言'],
+        summary: '沉默寡言的古籍修复师',
+        content: '从不喝咖啡，只喝绿茶。',
+      }),
+    });
+    assert.equal(cardRes.status, 201);
+
+    const checkRes = await alice.fetch(`/api/ai/consistency-check/${aliceDocId}`, {
+      method: 'POST',
+      body: JSON.stringify({
+        documentTitle: '春夜读雨',
+        documentContent: '沈清言端起一杯清茶，望着窗外细雨。',
+      }),
+    });
+    assert.equal(checkRes.status, 200);
+    const checkOut = await readSseDeltas(checkRes);
+    assert.equal(checkOut.done, true);
+    assert.ok(checkOut.text.length > 0);
+
+    // 多模型档位创建、切换与删除
+    const profRes = await alice.fetch('/api/ai/profiles', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '深度推理档',
+        baseUrl: mockAi.url,
+        reuseCurrentKey: true,
+        model: 'mock-reasoning-v2',
+        temperature: 0.4,
+        systemPrompt: '严谨分析逻辑。',
+      }),
+    });
+    assert.equal(profRes.status, 201);
+    const profJson = (await profRes.json()) as {
+      config: { activeProfileId: string; profiles: Array<{ id: string; name: string }> };
+    };
+    assert.equal(profJson.config.profiles.length, 1);
+    const profileId = profJson.config.profiles[0].id;
+    assert.equal(profJson.config.activeProfileId, profileId);
+
+    // 切回默认配置
+    const resetRes = await alice.fetch('/api/ai/profiles/default/activate', { method: 'POST' });
+    assert.equal(resetRes.status, 200);
+    const resetJson = (await resetRes.json()) as { config: { activeProfileId: string } };
+    assert.equal(resetJson.config.activeProfileId, '');
+
+    // 删除档位
+    const delRes = await alice.fetch(`/api/ai/profiles/${profileId}`, { method: 'DELETE' });
+    assert.equal(delRes.status, 200);
+    const delJson = (await delRes.json()) as { config: { profiles: unknown[] } };
+    assert.equal(delJson.config.profiles.length, 0);
+  });
 });

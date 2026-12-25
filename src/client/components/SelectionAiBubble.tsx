@@ -17,6 +17,7 @@ import {
 import type { Editor } from '@tiptap/react';
 import type { AiRewriteAction, AiTone } from '../../shared/types';
 import { api } from '../lib/api';
+import { computeWordDiff } from '../lib/diff';
 
 interface SelectionAiBubbleProps {
   editor: Editor | null;
@@ -48,6 +49,7 @@ export function SelectionAiBubble({ editor, onNeedAiConfig }: SelectionAiBubbleP
   const [streaming, setStreaming] = useState(false);
   const [resultText, setResultText] = useState('');
   const [errorText, setErrorText] = useState('');
+  const [viewMode, setViewMode] = useState<'preview' | 'diff'>('preview');
   const [lastRequest, setLastRequest] = useState<{
     action: AiRewriteAction;
     tone?: AiTone;
@@ -347,16 +349,49 @@ export function SelectionAiBubble({ editor, onNeedAiConfig }: SelectionAiBubbleP
           >
             <span className="font-medium flex items-center gap-1.5" style={{ color: 'var(--accent)' }}>
               <Sparkles className="w-3.5 h-3.5" />
-              {streaming ? 'AI 正在思考与改写…' : errorText ? '生成遇到问题' : '改写结果预览'}
+              {streaming ? 'AI 正在思考与改写…' : errorText ? '生成遇到问题' : '改写结果'}
             </span>
-            <button
-              type="button"
-              onClick={closeAll}
-              className="p-0.5 rounded cursor-pointer hover:opacity-75"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              {resultText && !errorText && (
+                <div
+                  className="inline-flex rounded-lg p-0.5 text-[10.5px]"
+                  style={{ backgroundColor: 'var(--bg-hover)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('preview')}
+                    className="px-1.5 py-0.5 rounded-md cursor-pointer transition-colors"
+                    style={
+                      viewMode === 'preview'
+                        ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
+                        : { color: 'var(--text-muted)' }
+                    }
+                  >
+                    预览
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('diff')}
+                    className="px-1.5 py-0.5 rounded-md cursor-pointer transition-colors"
+                    style={
+                      viewMode === 'diff'
+                        ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--accent)' }
+                        : { color: 'var(--text-muted)' }
+                    }
+                  >
+                    Diff 对比
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={closeAll}
+                className="p-0.5 rounded cursor-pointer hover:opacity-75"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           <div className="p-3.5 max-h-[220px] overflow-y-auto text-[13px] leading-relaxed whitespace-pre-wrap">
@@ -366,6 +401,35 @@ export function SelectionAiBubble({ editor, onNeedAiConfig }: SelectionAiBubbleP
                 style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
               >
                 {errorText}
+              </div>
+            ) : viewMode === 'diff' && resultText && lockedSelection ? (
+              <div>
+                {computeWordDiff(lockedSelection.text, resultText).map((chunk, idx) => {
+                  if (chunk.type === 'del') {
+                    return (
+                      <del
+                        key={idx}
+                        className="px-0.5 rounded no-underline line-through opacity-80"
+                        style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
+                      >
+                        {chunk.text}
+                      </del>
+                    );
+                  }
+                  if (chunk.type === 'add') {
+                    return (
+                      <ins
+                        key={idx}
+                        className="px-0.5 rounded no-underline font-medium"
+                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      >
+                        {chunk.text}
+                      </ins>
+                    );
+                  }
+                  return <span key={idx}>{chunk.text}</span>;
+                })}
+                {streaming && <span className="ai-cursor" />}
               </div>
             ) : (
               <>

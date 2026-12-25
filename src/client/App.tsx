@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import type {
   AiConfigDto,
   DocumentDto,
+  DocumentStatus,
   DocumentSummaryDto,
   NotebookCounts,
   NotebookDto,
@@ -24,6 +25,7 @@ import { AiCompanionPanel } from './components/AiCompanionPanel';
 import { AiSettingsModal } from './components/AiSettingsModal';
 import { SnapshotsModal } from './components/SnapshotsModal';
 import { LoreRoomView } from './components/LoreRoomView';
+import { ConsistencyCheckModal } from './components/ConsistencyCheckModal';
 import type { WorkspaceBackupPayload } from '../shared/types';
 
 interface PendingDraft {
@@ -59,6 +61,7 @@ export function App() {
   const [companionOpen, setCompanionOpen] = useState(false);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
+  const [consistencyOpen, setConsistencyOpen] = useState(false);
   const [aiConfig, setAiConfig] = useState<AiConfigDto | null>(null);
   const [continueTriggerSeq, setContinueTriggerSeq] = useState(0);
   const [toast, setToast] = useState<{ text: string; type?: 'error' | 'info' } | null>(null);
@@ -400,6 +403,72 @@ export function App() {
     }
   };
 
+  const handleUpdateChapterMeta = async (
+    docId: string,
+    patch: { summary?: string; chapterGoal?: string; status?: DocumentStatus },
+  ) => {
+    try {
+      const { document: updated } = await api.documents.update(docId, patch);
+      setActiveDoc((prev) =>
+        prev && prev.id === docId
+          ? {
+              ...prev,
+              summary: updated.summary,
+              chapterGoal: updated.chapterGoal,
+              status: updated.status,
+            }
+          : prev,
+      );
+      setDocList((prev) =>
+        prev.map((d) =>
+          d.id === docId
+            ? {
+                ...d,
+                summary: updated.summary,
+                chapterGoal: updated.chapterGoal,
+                status: updated.status,
+              }
+            : d,
+        ),
+      );
+    } catch {
+      showToast('更新章节元信息失败', 'error');
+    }
+  };
+
+  const handleGenerateSummary = async (
+    docId: string,
+    title: string,
+    text: string,
+  ): Promise<string | null> => {
+    try {
+      const { summary } = await api.ai.summarize(docId, {
+        documentTitle: title,
+        documentContent: text,
+      });
+      setActiveDoc((prev) => (prev && prev.id === docId ? { ...prev, summary } : prev));
+      setDocList((prev) => prev.map((d) => (d.id === docId ? { ...d, summary } : d)));
+      showToast('已生成并保存本章前情摘要');
+      return summary;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '生成摘要失败';
+      showToast(msg, 'error');
+      if (msg.includes('尚未配置 AI 模型')) setAiSettingsOpen(true);
+      return null;
+    }
+  };
+
+  const handleActivateProfile = async (profileId: string) => {
+    try {
+      const { config } = await api.ai.activateProfile(profileId);
+      setAiConfig(config);
+      const active = config.profiles.find((p) => p.id === config.activeProfileId);
+      showToast(active ? `已切换模型档位：${active.name}` : '已切回默认模型配置');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '切换模型失败', 'error');
+    }
+  };
+
   const handleCreateNotebook = async (name: string, color: string) => {
     await api.notebooks.create(name, color);
     await refreshSidebarMeta();
@@ -631,11 +700,13 @@ export function App() {
     return nb ? nb.name : '笔记本';
   }, [activeFilter, notebooks]);
 
+  const activeProfile = aiConfig?.profiles?.find((p) => p.id === aiConfig.activeProfileId);
   const aiConfigured = Boolean(
-    (aiConfig?.baseUrl && aiConfig?.model) || aiConfig?.serverDefaultAvailable,
+    activeProfile || (aiConfig?.baseUrl && aiConfig?.model) || aiConfig?.serverDefaultAvailable,
   );
-  const modelLabel =
-    aiConfig?.baseUrl && aiConfig?.model
+  const modelLabel = activeProfile
+    ? `${activeProfile.name} · ${activeProfile.model}`
+    : aiConfig?.baseUrl && aiConfig?.model
       ? aiConfig.model
       : aiConfig?.serverDefaultModel || '';
 
@@ -682,6 +753,9 @@ export function App() {
       {activeFilter.type === 'lore' ? (
         <LoreRoomView
           modelLabel={modelLabel}
+          profiles={aiConfig?.profiles ?? []}
+          activeProfileId={aiConfig?.activeProfileId ?? ''}
+          onActivateProfile={(id) => void handleActivateProfile(id)}
           onNeedAiConfig={() => setAiSettingsOpen(true)}
           onToast={showToast}
         />
@@ -725,8 +799,13 @@ export function App() {
             onOpenSnapshots={() => {
               void flushSave().then(() => setSnapshotsOpen(true));
             }}
+            onOpenConsistencyCheck={() => {
+              void flushSave().then(() => setConsistencyOpen(true));
+            }}
             onOpenAiSettings={() => setAiSettingsOpen(true)}
             onDraftChange={handleDraftChange}
+            onUpdateChapterMeta={(id, patch) => void handleUpdateChapterMeta(id, patch)}
+            onGenerateSummary={handleGenerateSummary}
             onChangeNotebook={(id, nbId) => void handleChangeNotebook(id, nbId)}
             onToggleStar={(id, star) => void handleToggleStarById(id, star)}
             onRestoreTrashed={(id) => void handleRestoreDoc(id)}
@@ -743,6 +822,9 @@ export function App() {
               }
               wordCount={activeDoc?.wordCount ?? 0}
               modelLabel={modelLabel}
+              profiles={aiConfig?.profiles ?? []}
+              activeProfileId={aiConfig?.activeProfileId ?? ''}
+              onActivateProfile={(id) => void handleActivateProfile(id)}
               onInsertAtEnd={(text) => {
                 editorRef.current?.insertAtEnd(text);
                 showToast('已插入文末');
@@ -761,6 +843,17 @@ export function App() {
           setAiConfig(cfg);
           showToast('AI 模型设置已保存');
         }}
+      />
+
+      <ConsistencyCheckModal
+        open={consistencyOpen}
+        documentId={activeDoc?.id ?? null}
+        documentTitle={editorRef.current?.getCurrentDraft().title ?? activeDoc?.title ?? ''}
+        documentContent={
+          editorRef.current?.getCurrentDraft().contentText ?? activeDoc?.contentText ?? ''
+        }
+        onClose={() => setConsistencyOpen(false)}
+        onNeedAiConfig={() => setAiSettingsOpen(true)}
       />
 
       <SnapshotsModal

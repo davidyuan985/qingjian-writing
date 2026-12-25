@@ -8,8 +8,9 @@ import type {
 import type { AppConfig } from '../config.js';
 import type { AppDatabase } from '../db.js';
 import { requireAuth, type AuthRequest } from '../middleware/auth.js';
-import { decryptSecret, generateId } from '../utils/crypto.js';
-import { streamOpenAiChat, type ChatMessage, type OpenAiRequestConfig } from '../utils/openaiProxy.js';
+import { generateId } from '../utils/crypto.js';
+import { streamOpenAiChat, type ChatMessage } from '../utils/openaiProxy.js';
+import { resolveUserAiConfig } from './ai.js';
 
 interface LoreCardRow {
   id: string;
@@ -105,49 +106,6 @@ function rowToCard(row: LoreCardRow): LoreCardDto {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
-}
-
-function resolveUserAiConfig(
-  db: AppDatabase,
-  userId: string,
-  config: AppConfig,
-): { requestConfig: OpenAiRequestConfig; systemPrompt: string } | null {
-  const row = db
-    .prepare('SELECT * FROM ai_configs WHERE user_id = ?')
-    .get(userId) as unknown as AiConfigRow | undefined;
-
-  if (row && row.base_url.trim() && row.model.trim()) {
-    let apiKey = '';
-    if (row.api_key_encrypted) {
-      try {
-        apiKey = decryptSecret(row.api_key_encrypted, config.appSecret);
-      } catch {
-        apiKey = '';
-      }
-    }
-    return {
-      requestConfig: {
-        baseUrl: row.base_url.trim(),
-        apiKey,
-        model: row.model.trim(),
-        temperature: typeof row.temperature === 'number' ? row.temperature : 0.7,
-      },
-      systemPrompt: row.system_prompt?.trim() || '',
-    };
-  }
-
-  if (config.defaultAi.baseUrl && config.defaultAi.model) {
-    return {
-      requestConfig: {
-        baseUrl: config.defaultAi.baseUrl,
-        apiKey: config.defaultAi.apiKey,
-        model: config.defaultAi.model,
-        temperature: row?.temperature ?? 0.7,
-      },
-      systemPrompt: row?.system_prompt?.trim() || '',
-    };
-  }
-  return null;
 }
 
 function initSse(res: Response) {

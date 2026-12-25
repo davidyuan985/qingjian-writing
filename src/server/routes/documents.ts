@@ -9,6 +9,7 @@ import {
 } from '../../shared/textStats.js';
 import type {
   DocumentDto,
+  DocumentStatus,
   DocumentSummaryDto,
   SnapshotDto,
   SnapshotSummaryDto,
@@ -25,6 +26,9 @@ interface DocumentRow {
   content_html: string;
   content_text: string;
   excerpt: string;
+  summary: string;
+  chapter_goal: string;
+  status: string;
   tags_json: string;
   is_starred: number;
   is_trashed: number;
@@ -55,12 +59,19 @@ function parseTagsJson(raw: string): string[] {
   }
 }
 
+function normalizeDocStatus(raw: unknown): DocumentStatus {
+  return raw === 'revising' || raw === 'done' ? raw : 'draft';
+}
+
 function rowToSummary(row: DocumentRow): DocumentSummaryDto {
   return {
     id: row.id,
     notebookId: row.notebook_id,
     title: row.title,
     excerpt: row.excerpt,
+    summary: row.summary || '',
+    chapterGoal: row.chapter_goal || '',
+    status: normalizeDocStatus(row.status),
     tags: parseTagsJson(row.tags_json),
     isStarred: Boolean(row.is_starred),
     isTrashed: Boolean(row.is_trashed),
@@ -298,6 +309,18 @@ export function createDocumentsRouter(db: AppDatabase): Router {
       : parseTagsJson(existing.tags_json);
     const isStarred =
       typeof req.body?.isStarred === 'boolean' ? (req.body.isStarred ? 1 : 0) : existing.is_starred;
+    const summary =
+      typeof req.body?.summary === 'string'
+        ? req.body.summary.trim().slice(0, 600)
+        : existing.summary || '';
+    const chapterGoal =
+      typeof req.body?.chapterGoal === 'string'
+        ? req.body.chapterGoal.trim().slice(0, 300)
+        : existing.chapter_goal || '';
+    const status =
+      req.body?.status !== undefined
+        ? normalizeDocStatus(req.body.status)
+        : normalizeDocStatus(existing.status);
 
     // 自动快照策略：正文变化且距上次快照超过 10 分钟、字数变化 >= 30 时存一份旧版本
     if (contentChanged && existing.content_html !== contentHtml && existing.content_text.trim()) {
@@ -321,6 +344,7 @@ export function createDocumentsRouter(db: AppDatabase): Router {
     db.prepare(
       `UPDATE documents
        SET notebook_id = ?, title = ?, content_html = ?, content_text = ?, excerpt = ?,
+           summary = ?, chapter_goal = ?, status = ?,
            tags_json = ?, is_starred = ?, word_count = ?, char_count = ?, reading_minutes = ?,
            updated_at = ?
        WHERE id = ? AND user_id = ?`,
@@ -330,6 +354,9 @@ export function createDocumentsRouter(db: AppDatabase): Router {
       contentHtml,
       contentText,
       excerpt,
+      summary,
+      chapterGoal,
+      status,
       JSON.stringify(tags),
       isStarred,
       wordCount,
