@@ -422,7 +422,7 @@ export function SidebarNav({
           ref={backupFileRef}
           type="file"
           multiple
-          accept=".json,.md,.markdown,.txt,.html,.htm,.csv,application/json,text/markdown,text/plain,text/html"
+          accept=".docx,.json,.md,.markdown,.txt,.html,.htm,.csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/json,text/markdown,text/plain,text/html"
           className="hidden"
           onChange={(e) => {
             const files = e.target.files ? Array.from(e.target.files) : [];
@@ -434,7 +434,7 @@ export function SidebarNav({
           <button
             type="button"
             onClick={() => backupFileRef.current?.click()}
-            title="支持批量导入 .json 备份、.md、.txt、.html、.csv"
+            title="支持批量导入 .docx、.json 备份、.md、.txt、.html、.csv"
             className="flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] border cursor-pointer transition-colors hover:opacity-85"
             style={{
               backgroundColor: 'var(--bg-surface)',

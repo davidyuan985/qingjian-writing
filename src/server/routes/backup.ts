@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import mammoth from 'mammoth';
 import {
   buildExcerpt,
   countChars,
@@ -236,6 +237,97 @@ export function createBackupRouter(db: AppDatabase): Router {
       importedDocuments,
       importedLore,
     });
+  });
+
+  // 解析 Word (.docx) 文件（Base64 上传，避免新增 multipart 依赖）
+  router.post('/import-docx', async (req: AuthRequest, res) => {
+    const userId = req.user!.id;
+    const rawBase64 = typeof req.body?.dataBase64 === 'string' ? req.body.dataBase64.trim() : '';
+    const rawTitle = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 120) : '';
+    const notebookId =
+      typeof req.body?.notebookId === 'string' && req.body.notebookId.trim()
+        ? req.body.notebookId.trim()
+        : null;
+
+    if (!rawBase64) {
+      res.status(400).json({ error: '缺少 Word 文件内容' });
+      return;
+    }
+
+    let validNbId: string | null = null;
+    if (notebookId) {
+      const nb = db
+        .prepare('SELECT id FROM notebooks WHERE id = ? AND user_id = ?')
+        .get(notebookId, userId) as { id: string } | undefined;
+      if (nb) validNbId = nb.id;
+    }
+
+    try {
+      const buffer = Buffer.from(rawBase64, 'base64');
+      if (buffer.length === 0) {
+        res.status(400).json({ error: 'Word 文件为空' });
+        return;
+      }
+      const { value: html } = await mammoth.convertToHtml({ buffer });
+      const contentHtml = html || '';
+      const contentText = extractPlainText(contentHtml);
+      const wordCount = countWords(contentText);
+      const charCount = countChars(contentText);
+      const readingMinutes = estimateReadingMinutes(wordCount);
+      const excerpt = buildExcerpt(contentText);
+      const title = rawTitle || '导入的 Word 文档';
+      const id = generateId();
+      const now = new Date().toISOString();
+
+      db.prepare(
+        `INSERT INTO documents (
+          id, user_id, notebook_id, title, content_html, content_text, excerpt,
+          tags_json, is_starred, is_trashed, trashed_at, word_count, char_count,
+          reading_minutes, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, ?, ?, ?, ?, ?)`,
+      ).run(
+        id,
+        userId,
+        validNbId,
+        title,
+        contentHtml,
+        contentText,
+        excerpt,
+        JSON.stringify(['Word']),
+        wordCount,
+        charCount,
+        readingMinutes,
+        now,
+        now,
+      );
+
+      res.status(201).json({
+        document: {
+          id,
+          notebookId: validNbId,
+          title,
+          contentHtml,
+          contentText,
+          excerpt,
+          tags: ['Word'],
+          isStarred: false,
+          isTrashed: false,
+          trashedAt: null,
+          wordCount,
+          charCount,
+          readingMinutes,
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+    } catch (err) {
+      res.status(400).json({
+        error:
+          err instanceof Error
+            ? `解析 Word 文档失败：${err.message}（仅支持 .docx 格式，旧版 .doc 请先另存为 .docx）`
+            : '解析 Word 文档失败',
+      });
+    }
   });
 
   return router;

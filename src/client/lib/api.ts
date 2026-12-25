@@ -363,5 +363,10 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
+    importDocx: (payload: { title: string; dataBase64: string; notebookId?: string | null }) =>
+      request<{ document: DocumentDto }>('/api/backup/import-docx', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
   },
 };

@@ -39,7 +39,7 @@ export function createApp(overrides: Partial<AppConfig> = {}): CreateAppResult {
       crossOriginEmbedderPolicy: false,
     }),
   );
-  app.use(express.json({ limit: '4mb' }));
+  app.use(express.json({ limit: '16mb' }));
   app.use(cookieParser());
   app.use(attachOptionalUser(db));
 

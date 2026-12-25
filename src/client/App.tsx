@@ -489,6 +489,30 @@ export function App() {
       for (const file of files) {
         const nameLower = file.name.toLowerCase();
         const baseTitle = file.name.replace(/\.[^.]+$/, '').trim() || '导入文章';
+
+        if (nameLower.endsWith('.docx')) {
+          const buf = await file.arrayBuffer();
+          const bytes = new Uint8Array(buf);
+          let binary = '';
+          for (let i = 0; i < bytes.byteLength; i += 1) {
+            binary += String.fromCharCode(bytes[i]);
+          }
+          const dataBase64 = btoa(binary);
+          const { document } = await api.backup.importDocx({
+            title: baseTitle,
+            dataBase64,
+            notebookId: targetNb,
+          });
+          lastCreatedDoc = document;
+          importedDocs += 1;
+          continue;
+        }
+
+        if (nameLower.endsWith('.doc')) {
+          showToast('暂不支持旧版 .doc 二进制格式，请先在 Word 中另存为 .docx', 'error');
+          continue;
+        }
+
         const rawText = await file.text();
 
         if (nameLower.endsWith('.json')) {
