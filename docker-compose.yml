@@ -1,0 +1,18 @@
+services:
+  qingjian:
+    build: .
+    container_name: qingjian-writing
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATA_DIR: /app/data
+      APP_SECRET: ${APP_SECRET:-}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      DEFAULT_AI_BASE_URL: ${DEFAULT_AI_BASE_URL:-}
+      DEFAULT_AI_API_KEY: ${DEFAULT_AI_API_KEY:-}
+      DEFAULT_AI_MODEL: ${DEFAULT_AI_MODEL:-}
+    volumes:
+      - ./data:/app/data

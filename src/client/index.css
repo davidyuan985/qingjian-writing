@@ -1,0 +1,442 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="mist"] {
+  --bg-app: #f3f6f4;
+  --bg-sidebar: #edf2ee;
+  --bg-list: #f7f9f7;
+  --bg-surface: #fcfdfb;
+  --bg-elevated: #ffffff;
+  --bg-hover: #e6eee9;
+  --bg-active: #dce8e1;
+  --border-subtle: #e2eae4;
+  --border-strong: #cdd9d1;
+  --text-primary: #1e2a24;
+  --text-secondary: #53665c;
+  --text-muted: #7f9288;
+  --accent: #2f7d65;
+  --accent-hover: #266954;
+  --accent-soft: #e6f2ed;
+  --accent-text: #ffffff;
+  --danger: #c4564b;
+  --danger-soft: #faecea;
+  --warning: #b5832f;
+  --selection-bg: #cfe7db;
+  --shadow-soft: 0 10px 30px rgba(28, 48, 38, 0.08);
+  --shadow-float: 0 16px 42px rgba(22, 42, 32, 0.14);
+}
+
+[data-theme="paper"] {
+  --bg-app: #f3ede2;
+  --bg-sidebar: #ece5d8;
+  --bg-list: #f6f1e8;
+  --bg-surface: #fcf9f2;
+  --bg-elevated: #fffdf8;
+  --bg-hover: #e7dfd0;
+  --bg-active: #dfd4c1;
+  --border-subtle: #e2d8c7;
+  --border-strong: #ccc0ab;
+  --text-primary: #2d261e;
+  --text-secondary: #685c4e;
+  --text-muted: #938676;
+  --accent: #4c7c66;
+  --accent-hover: #3e6855;
+  --accent-soft: #e6eee8;
+  --accent-text: #ffffff;
+  --danger: #bc5245;
+  --danger-soft: #f9e9e6;
+  --warning: #b17d27;
+  --selection-bg: #d9e6dc;
+  --shadow-soft: 0 10px 30px rgba(52, 40, 26, 0.08);
+  --shadow-float: 0 16px 42px rgba(45, 34, 22, 0.14);
+}
+
+[data-theme="celadon"] {
+  --bg-app: #e8f1ee;
+  --bg-sidebar: #dfeae6;
+  --bg-list: #edf4f1;
+  --bg-surface: #f7fbf9;
+  --bg-elevated: #fcfefd;
+  --bg-hover: #d7e6e0;
+  --bg-active: #cbe0d8;
+  --border-subtle: #d4e3dd;
+  --border-strong: #b9d0c7;
+  --text-primary: #1a2d28;
+  --text-secondary: #48645c;
+  --text-muted: #708d84;
+  --accent: #227366;
+  --accent-hover: #1b5e53;
+  --accent-soft: #d9ece7;
+  --accent-text: #ffffff;
+  --danger: #c0524c;
+  --danger-soft: #f8e8e7;
+  --warning: #ab7d2a;
+  --selection-bg: #c1e3da;
+  --shadow-soft: 0 10px 30px rgba(20, 50, 44, 0.08);
+  --shadow-float: 0 16px 42px rgba(18, 44, 38, 0.14);
+}
+
+[data-theme="ink"] {
+  --bg-app: #141917;
+  --bg-sidebar: #181f1c;
+  --bg-list: #1b221f;
+  --bg-surface: #1e2623;
+  --bg-elevated: #242e2a;
+  --bg-hover: #29342f;
+  --bg-active: #2e3e37;
+  --border-subtle: #2b3631;
+  --border-strong: #394842;
+  --text-primary: #e4ebe7;
+  --text-secondary: #a2b2aa;
+  --text-muted: #73857c;
+  --accent: #5cb092;
+  --accent-hover: #6ec0a3;
+  --accent-soft: #233a32;
+  --accent-text: #0f1b16;
+  --danger: #e07b70;
+  --danger-soft: #3a2321;
+  --warning: #d4a756;
+  --selection-bg: #2f5446;
+  --shadow-soft: 0 10px 30px rgba(0, 0, 0, 0.32);
+  --shadow-float: 0 16px 44px rgba(0, 0, 0, 0.45);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background-color: var(--selection-bg);
+}
+
+/* 优雅的极细滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* 编辑器字体预设 */
+.editor-font-sans {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+}
+
+.editor-font-serif {
+  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC",
+    "Georgia", "Times New Roman", serif;
+}
+
+/* Tiptap 纸面正文排版 */
+.qingjian-editor {
+  outline: none;
+  color: var(--text-primary);
+  caret-color: var(--accent);
+  min-height: 55vh;
+  word-break: break-word;
+}
+
+.qingjian-editor > :first-child {
+  margin-top: 0;
+}
+
+.qingjian-editor p {
+  margin: 0.75em 0;
+}
+
+.qingjian-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--text-muted);
+  pointer-events: none;
+  height: 0;
+}
+
+.qingjian-editor h1 {
+  font-size: 1.75em;
+  font-weight: 700;
+  line-height: 1.38;
+  margin: 1.35em 0 0.55em;
+  letter-spacing: -0.015em;
+}
+
+.qingjian-editor h2 {
+  font-size: 1.4em;
+  font-weight: 650;
+  line-height: 1.42;
+  margin: 1.25em 0 0.5em;
+  letter-spacing: -0.01em;
+}
+
+.qingjian-editor h3 {
+  font-size: 1.16em;
+  font-weight: 650;
+  line-height: 1.48;
+  margin: 1.1em 0 0.4em;
+}
+
+.qingjian-editor strong {
+  font-weight: 650;
+}
+
+.qingjian-editor blockquote {
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  padding: 0.65em 1.05em;
+  margin: 1.1em 0;
+  border-radius: 0 10px 10px 0;
+  color: var(--text-secondary);
+}
+
+.qingjian-editor blockquote p {
+  margin: 0.25em 0;
+}
+
+.qingjian-editor ul {
+  list-style-type: disc;
+  padding-left: 1.5em;
+  margin: 0.7em 0;
+}
+
+.qingjian-editor ol {
+  list-style-type: decimal;
+  padding-left: 1.5em;
+  margin: 0.7em 0;
+}
+
+.qingjian-editor li {
+  margin: 0.3em 0;
+}
+
+.qingjian-editor li > p {
+  margin: 0.15em 0;
+}
+
+.qingjian-editor ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.qingjian-editor ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6em;
+  margin: 0.45em 0;
+}
+
+.qingjian-editor ul[data-type="taskList"] li > label {
+  flex: 0 0 auto;
+  margin-top: 0.3em;
+  user-select: none;
+}
+
+.qingjian-editor ul[data-type="taskList"] li > label input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.qingjian-editor ul[data-type="taskList"] li > div {
+  flex: 1 1 auto;
+}
+
+.qingjian-editor ul[data-type="taskList"] li[data-checked="true"] > div {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.qingjian-editor code {
+  background: var(--bg-hover);
+  color: var(--accent);
+  padding: 0.14em 0.42em;
+  border-radius: 6px;
+  font-size: 0.88em;
+  font-family: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+}
+
+.qingjian-editor pre {
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin: 1em 0;
+  overflow-x: auto;
+}
+
+.qingjian-editor pre code {
+  background: transparent;
+  color: var(--text-primary);
+  padding: 0;
+  font-size: 0.87em;
+  line-height: 1.65;
+}
+
+.qingjian-editor hr {
+  border: none;
+  border-top: 1px solid var(--border-strong);
+  margin: 1.8em 0;
+}
+
+.qingjian-editor mark {
+  background-color: #f6e7a8;
+  color: #2c2818;
+  padding: 0.05em 0.18em;
+  border-radius: 4px;
+}
+
+[data-theme="ink"] .qingjian-editor mark {
+  background-color: #5b4d22;
+  color: #f8eed0;
+}
+
+/* 伴侣面板 Markdown 排版 */
+.ai-markdown {
+  font-size: 0.88rem;
+  line-height: 1.68;
+  color: var(--text-primary);
+}
+
+.ai-markdown p {
+  margin: 0.45em 0;
+}
+
+.ai-markdown p:first-child {
+  margin-top: 0;
+}
+
+.ai-markdown p:last-child {
+  margin-bottom: 0;
+}
+
+.ai-markdown ul,
+.ai-markdown ol {
+  margin: 0.4em 0;
+  padding-left: 1.35em;
+}
+
+.ai-markdown ul {
+  list-style: disc;
+}
+
+.ai-markdown ol {
+  list-style: decimal;
+}
+
+.ai-markdown li {
+  margin: 0.2em 0;
+}
+
+.ai-markdown h1,
+.ai-markdown h2,
+.ai-markdown h3 {
+  font-weight: 650;
+  margin: 0.7em 0 0.3em;
+  line-height: 1.4;
+}
+
+.ai-markdown code {
+  background: var(--bg-hover);
+  padding: 0.1em 0.32em;
+  border-radius: 4px;
+  font-size: 0.85em;
+}
+
+.ai-markdown pre {
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  margin: 0.5em 0;
+}
+
+.ai-markdown pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.ai-markdown blockquote {
+  border-left: 2px solid var(--accent);
+  padding-left: 0.75em;
+  margin: 0.5em 0;
+  color: var(--text-secondary);
+}
+
+/* 轻微呼吸动画 */
+@keyframes qj-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: qj-fade-up 0.18s ease-out;
+}
+
+@keyframes qj-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+.ai-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  background: var(--accent);
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  animation: qj-blink 0.9s infinite;
+}
+
+/* 打印 PDF 优化 */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body,
+  html,
+  #root {
+    background: #ffffff !important;
+    color: #111111 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .print-paper {
+    box-shadow: none !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}

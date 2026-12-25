@@ -1,0 +1,15 @@
+[Unit]
+Description=QingJian Cloud AI Writing Service
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/qingjian
+EnvironmentFile=/opt/qingjian/.env
+ExecStart=/usr/bin/node /opt/qingjian/dist/server/server/index.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
