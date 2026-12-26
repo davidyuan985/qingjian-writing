@@ -17,11 +17,13 @@ import type {
   QuickNoteDto,
   SnapshotDto,
   SnapshotSummaryDto,
+  StyleSampleDto,
   TagCount,
   ThreadStatus,
   UserDto,
   UserPreferences,
   WorkspaceBackupPayload,
+  WritingStatsDto,
 } from '../../shared/types';
 
 export class ApiError extends Error {
@@ -455,5 +457,27 @@ export const api = {
       }),
     remove: (id: string) =>
       request<{ ok: boolean }>(`/api/notes/${id}`, { method: 'DELETE' }),
+  },
+
+  workspace: {
+    uploadImage: (mimeType: string, dataBase64: string) =>
+      request<{ filename: string; url: string }>('/api/workspace/uploads', {
+        method: 'POST',
+        body: JSON.stringify({ mimeType, dataBase64 }),
+      }),
+    listStyles: () => request<{ styles: StyleSampleDto[] }>('/api/workspace/styles'),
+    createStyle: (payload: { name: string; description?: string; excerpt: string }) =>
+      request<{ style: StyleSampleDto }>('/api/workspace/styles', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    deleteStyle: (id: string) =>
+      request<{ ok: boolean }>(`/api/workspace/styles/${id}`, { method: 'DELETE' }),
+    getStats: () => request<WritingStatsDto>('/api/workspace/stats'),
+    updateGoal: (dailyGoal: number) =>
+      request<{ dailyGoal: number }>('/api/workspace/stats/goal', {
+        method: 'PATCH',
+        body: JSON.stringify({ dailyGoal }),
+      }),
   },
 };

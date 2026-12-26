@@ -29,6 +29,7 @@ import { ConsistencyCheckModal } from './components/ConsistencyCheckModal';
 import { SplitReferencePane } from './components/SplitReferencePane';
 import { ThreadsView } from './components/ThreadsView';
 import { QuickNotesModal } from './components/QuickNotesModal';
+import { InsightsView } from './components/InsightsView';
 import type { WorkspaceBackupPayload } from '../shared/types';
 
 interface PendingDraft {
@@ -162,7 +163,14 @@ export function App() {
 
   // 筛选 / 搜索 / 排序变更时拉取列表（搜索轻微防抖）
   useEffect(() => {
-    if (!user || activeFilter.type === 'lore' || activeFilter.type === 'threads') return;
+    if (
+      !user ||
+      activeFilter.type === 'lore' ||
+      activeFilter.type === 'threads' ||
+      activeFilter.type === 'insights'
+    ) {
+      return;
+    }
     const delay = searchQuery.trim() ? 220 : 0;
     const timer = window.setTimeout(() => {
       void fetchDocuments(activeFilter, searchQuery, sortBy).then((list) => {
@@ -504,6 +512,21 @@ export function App() {
     }
   };
 
+  const handleApplyStylePrompt = async (stylePrompt: string) => {
+    try {
+      const { config } = await api.ai.saveConfig({
+        baseUrl: aiConfig?.baseUrl ?? '',
+        model: aiConfig?.model ?? '',
+        temperature: aiConfig?.temperature ?? 0.7,
+        systemPrompt: stylePrompt,
+      });
+      setAiConfig(config);
+      showToast('已套用该文风样张到 AI 默认写作风格');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '套用文风失败', 'error');
+    }
+  };
+
   const handleActivateProfile = async (profileId: string) => {
     try {
       const { config } = await api.ai.activateProfile(profileId);
@@ -742,6 +765,7 @@ export function App() {
     if (activeFilter.type === 'trash') return '回收站';
     if (activeFilter.type === 'lore') return '设定讨论室';
     if (activeFilter.type === 'threads') return '伏笔清单';
+    if (activeFilter.type === 'insights') return '统计与文风';
     if (activeFilter.type === 'tag') return `# ${activeFilter.tag}`;
     const nb = notebooks.find((n) => n.id === activeFilter.id);
     return nb ? nb.name : '笔记本';
@@ -814,6 +838,13 @@ export function App() {
             setActiveFilter({ type: 'all' });
             void handleSelectDocument(docId);
           }}
+          onToast={showToast}
+        />
+      ) : activeFilter.type === 'insights' ? (
+        <InsightsView
+          currentTitle={editorRef.current?.getCurrentDraft().title ?? activeDoc?.title ?? ''}
+          currentText={editorRef.current?.getCurrentDraft().contentText ?? activeDoc?.contentText ?? ''}
+          onApplyStylePrompt={(p) => void handleApplyStylePrompt(p)}
           onToast={showToast}
         />
       ) : (

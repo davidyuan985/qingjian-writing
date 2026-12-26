@@ -216,6 +216,22 @@ export interface QuickNoteDto {
   updatedAt: string;
 }
 
+export interface StyleSampleDto {
+  id: string;
+  name: string;
+  description: string;
+  excerpt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WritingStatsDto {
+  dailyGoal: number;
+  todayWords: number;
+  streakDays: number;
+  days: Array<{ date: string; words: number }>;
+}
+
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   theme: 'mist',
   fontFamily: 'sans',

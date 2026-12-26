@@ -529,4 +529,44 @@ describe('清笺 QingJian API 集成测试', () => {
     const posAlice = listManual.documents.findIndex((d) => d.id === aliceDocId);
     assert.ok(posDoc2 !== -1 && posAlice !== -1 && posDoc2 < posAlice);
   });
+
+  it('Phase 3：文风样张库、写作统计热力图、每日目标与图片上传', async () => {
+    // 文风样张 CRUD
+    const styleRes = await alice.fetch('/api/workspace/styles', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '清冷白描',
+        description: '短句为主，少形容词',
+        excerpt: '雨停时，石阶上的水痕还亮着。',
+      }),
+    });
+    assert.equal(styleRes.status, 201);
+    const { style } = (await styleRes.json()) as { style: { id: string } };
+    assert.equal((await bob.fetch(`/api/workspace/styles/${style.id}`, { method: 'DELETE' })).status, 404);
+    assert.equal((await alice.fetch(`/api/workspace/styles/${style.id}`, { method: 'DELETE' })).status, 200);
+
+    // 写作统计与每日目标
+    const goalRes = await alice.fetch('/api/workspace/stats/goal', {
+      method: 'PATCH',
+      body: JSON.stringify({ dailyGoal: 1500 }),
+    });
+    assert.equal(goalRes.status, 200);
+    const statsRes = await alice.fetch('/api/workspace/stats');
+    assert.equal(statsRes.status, 200);
+    const stats = (await statsRes.json()) as { dailyGoal: number; days: unknown[] };
+    assert.equal(stats.dailyGoal, 1500);
+    assert.equal(stats.days.length, 84);
+
+    // 图片上传（1x1 透明 PNG）
+    const tinyPngB64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    const upRes = await alice.fetch('/api/workspace/uploads', {
+      method: 'POST',
+      body: JSON.stringify({ mimeType: 'image/png', dataBase64: tinyPngB64 }),
+    });
+    assert.equal(upRes.status, 201);
+    const { url } = (await upRes.json()) as { url: string };
+    const imgRes = await fetch(`${apiBaseUrl}${url}`);
+    assert.equal(imgRes.status, 200);
+  });
 });

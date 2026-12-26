@@ -18,6 +18,7 @@ import {
   HardDriveUpload,
   Bookmark,
   Lightbulb,
+  BarChart3,
 } from 'lucide-react';
 import type {
   NotebookCounts,
@@ -33,6 +34,7 @@ export type NavFilter =
   | { type: 'trash' }
   | { type: 'lore' }
   | { type: 'threads' }
+  | { type: 'insights' }
   | { type: 'notebook'; id: string }
   | { type: 'tag'; tag: string };
 
@@ -201,6 +203,16 @@ export function SidebarNav({
           >
             <span className="flex items-center gap-2">
               <Bookmark className="w-3.5 h-3.5" /> 伏笔清单
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectFilter({ type: 'insights' })}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[13px] transition-colors cursor-pointer hover:opacity-90"
+            style={navItemStyle(activeFilter.type === 'insights')}
+          >
+            <span className="flex items-center gap-2">
+              <BarChart3 className="w-3.5 h-3.5" /> 统计与文风
             </span>
           </button>
           <button

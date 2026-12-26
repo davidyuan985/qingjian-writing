@@ -13,6 +13,7 @@ import { createDocumentsRouter } from './routes/documents.js';
 import { createLoreRouter } from './routes/lore.js';
 import { createNotebooksRouter } from './routes/notebooks.js';
 import { createQuickNotesRouter, createThreadsRouter } from './routes/notesAndThreads.js';
+import { createPhase3Router } from './routes/workspace.js';
 
 export interface CreateAppResult {
   app: Express;
@@ -64,6 +65,7 @@ export function createApp(overrides: Partial<AppConfig> = {}): CreateAppResult {
   apiRouter.use('/backup', createBackupRouter(db));
   apiRouter.use('/threads', createThreadsRouter(db));
   apiRouter.use('/notes', createQuickNotesRouter(db));
+  apiRouter.use('/workspace', createPhase3Router(db, config));
 
   // 未知 API 404
   apiRouter.use((_req, res) => {

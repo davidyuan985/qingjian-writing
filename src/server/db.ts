@@ -167,6 +167,28 @@ export function createDatabase(dbPath: string): AppDatabase {
 
     CREATE INDEX IF NOT EXISTS idx_plot_threads_user ON plot_threads(user_id, updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_quick_notes_user ON quick_notes(user_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS style_samples (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      excerpt TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS writing_activity (
+      user_id TEXT NOT NULL,
+      date_key TEXT NOT NULL,
+      words_written INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, date_key),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_style_samples_user ON style_samples(user_id, updated_at DESC);
   `);
 
   // 兼容已有数据库的增量列迁移
@@ -176,6 +198,7 @@ export function createDatabase(dbPath: string): AppDatabase {
   ensureColumn(db, 'documents', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'ai_configs', 'profiles_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(db, 'ai_configs', 'active_profile_id', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'users', 'daily_goal', 'INTEGER NOT NULL DEFAULT 1000');
 
   return db;
 }

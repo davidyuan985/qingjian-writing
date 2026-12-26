@@ -363,6 +363,19 @@ export function createDocumentsRouter(db: AppDatabase): Router {
       }
     }
 
+    // 记录今日新增字数用于写作热力图（仅计净增）
+    if (contentChanged && wordCount > existing.word_count) {
+      const delta = wordCount - existing.word_count;
+      const dateKey = new Date().toISOString().slice(0, 10);
+      db.prepare(
+        `INSERT INTO writing_activity (user_id, date_key, words_written, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(user_id, date_key) DO UPDATE SET
+           words_written = words_written + excluded.words_written,
+           updated_at = excluded.updated_at`,
+      ).run(userId, dateKey, delta, new Date().toISOString());
+    }
+
     const now = new Date().toISOString();
     db.prepare(
       `UPDATE documents
