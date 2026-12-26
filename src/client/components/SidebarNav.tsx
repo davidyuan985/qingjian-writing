@@ -16,6 +16,8 @@ import {
   Compass,
   HardDriveDownload,
   HardDriveUpload,
+  Bookmark,
+  Lightbulb,
 } from 'lucide-react';
 import type {
   NotebookCounts,
@@ -30,6 +32,7 @@ export type NavFilter =
   | { type: 'starred' }
   | { type: 'trash' }
   | { type: 'lore' }
+  | { type: 'threads' }
   | { type: 'notebook'; id: string }
   | { type: 'tag'; tag: string };
 
@@ -48,6 +51,7 @@ interface SidebarNavProps {
   onDeleteNotebook: (id: string) => Promise<void>;
   onChangeTheme: (theme: ThemeId) => void;
   onOpenAiSettings: () => void;
+  onOpenQuickNotes: () => void;
   onExportBackup: () => void;
   onImportBackup: (files: File[]) => void;
   onLogout: () => void;
@@ -77,6 +81,7 @@ export function SidebarNav({
   onDeleteNotebook,
   onChangeTheme,
   onOpenAiSettings,
+  onOpenQuickNotes,
   onExportBackup,
   onImportBackup,
   onLogout,
@@ -187,6 +192,27 @@ export function SidebarNav({
             <span className="flex items-center gap-2">
               <Compass className="w-3.5 h-3.5" /> 设定讨论室
             </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectFilter({ type: 'threads' })}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[13px] transition-colors cursor-pointer hover:opacity-90"
+            style={navItemStyle(activeFilter.type === 'threads')}
+          >
+            <span className="flex items-center gap-2">
+              <Bookmark className="w-3.5 h-3.5" /> 伏笔清单
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenQuickNotes}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[13px] transition-colors cursor-pointer hover:opacity-90"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <span className="flex items-center gap-2">
+              <Lightbulb className="w-3.5 h-3.5" /> 闪念便签
+            </span>
+            <span className="text-[10px] opacity-55">^⇧I</span>
           </button>
         </div>
 

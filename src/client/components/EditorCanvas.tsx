@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   ChevronDown,
   ChevronRight,
+  Columns2,
 } from 'lucide-react';
 import type {
   DocumentDto,
@@ -53,12 +54,14 @@ interface EditorCanvasProps {
   saveStatus: SaveStatus;
   focusMode: boolean;
   sidebarVisible: boolean;
+  splitOpen: boolean;
   companionOpen: boolean;
   fontFamily: FontFamilyId;
   fontSize: number;
   lineHeight: number;
   continueTriggerSeq: number;
   onToggleSidebar: () => void;
+  onToggleSplit: () => void;
   onToggleFocusMode: () => void;
   onToggleCompanion: () => void;
   onToggleFontFamily: () => void;
@@ -86,12 +89,14 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
       saveStatus,
       focusMode,
       sidebarVisible,
+      splitOpen,
       companionOpen,
       fontFamily,
       fontSize,
       lineHeight,
       continueTriggerSeq,
       onToggleSidebar,
+      onToggleSplit,
       onToggleFocusMode,
       onToggleCompanion,
       onToggleFontFamily,
@@ -358,6 +363,22 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
               )}
 
               <OutlinePopover editor={editor} />
+
+              {document && (
+                <button
+                  type="button"
+                  onClick={onToggleSplit}
+                  title="分屏对照写作（设定卡 / 其他文章）"
+                  className="px-2 py-1.5 rounded-lg text-xs flex items-center gap-1 cursor-pointer hover:opacity-80"
+                  style={{
+                    backgroundColor: splitOpen ? 'var(--accent-soft)' : 'transparent',
+                    color: splitOpen ? 'var(--accent)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <Columns2 className="w-3.5 h-3.5" />
+                  <span className="hidden lg:inline">对照</span>
+                </button>
+              )}
 
               {document && !document.isTrashed && (
                 <button

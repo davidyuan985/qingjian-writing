@@ -26,6 +26,7 @@ interface DocumentListProps {
   onTrash: (id: string) => void;
   onRestore: (id: string) => void;
   onDeleteForever: (id: string) => void;
+  onReorder?: (orderedIds: string[]) => void;
 }
 
 export function DocumentList({
@@ -43,7 +44,22 @@ export function DocumentList({
   onTrash,
   onRestore,
   onDeleteForever,
+  onReorder,
 }: DocumentListProps) {
+  const [draggingId, setDraggingId] = React.useState<string | null>(null);
+  const canDrag = !isTrashView && sortBy === 'manual' && !searchQuery.trim() && Boolean(onReorder);
+
+  const handleDropOn = (targetId: string) => {
+    if (!canDrag || !draggingId || draggingId === targetId || !onReorder) return;
+    const ids = documents.map((d) => d.id);
+    const fromIdx = ids.indexOf(draggingId);
+    const toIdx = ids.indexOf(targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const [moved] = ids.splice(fromIdx, 1);
+    ids.splice(toIdx, 0, moved);
+    setDraggingId(null);
+    onReorder(ids);
+  };
   return (
     <section
       className="no-print w-[254px] shrink-0 h-full flex flex-col border-r"
@@ -96,11 +112,13 @@ export function DocumentList({
               style={{ color: 'var(--text-secondary)' }}
             >
               <option value="updated_desc">最近编辑</option>
+              <option value="manual">手动排章（可拖拽）</option>
               <option value="created_desc">最近创建</option>
               <option value="words_desc">字数最多</option>
               <option value="title_asc">标题排序</option>
             </select>
           </span>
+          {canDrag && <span style={{ color: 'var(--accent)' }}>拖拽调整顺序</span>}
           {isTrashView && <span style={{ color: 'var(--warning)' }}>已移入回收站</span>}
         </div>
       </div>
@@ -124,6 +142,13 @@ export function DocumentList({
             return (
               <div
                 key={doc.id}
+                draggable={canDrag}
+                onDragStart={() => setDraggingId(doc.id)}
+                onDragOver={(e) => {
+                  if (canDrag) e.preventDefault();
+                }}
+                onDrop={() => handleDropOn(doc.id)}
+                onDragEnd={() => setDraggingId(null)}
                 onClick={() => onSelect(doc.id)}
                 className="group relative rounded-xl p-3 cursor-pointer transition-all border"
                 style={
@@ -132,10 +157,12 @@ export function DocumentList({
                         backgroundColor: 'var(--bg-elevated)',
                         borderColor: 'var(--border-strong)',
                         boxShadow: '0 2px 10px rgba(0,0,0,0.04)',
+                        opacity: draggingId === doc.id ? 0.5 : 1,
                       }
                     : {
                         backgroundColor: 'transparent',
                         borderColor: 'transparent',
+                        opacity: draggingId === doc.id ? 0.5 : 1,
                       }
                 }
               >

@@ -12,6 +12,7 @@ import { createBackupRouter } from './routes/backup.js';
 import { createDocumentsRouter } from './routes/documents.js';
 import { createLoreRouter } from './routes/lore.js';
 import { createNotebooksRouter } from './routes/notebooks.js';
+import { createQuickNotesRouter, createThreadsRouter } from './routes/notesAndThreads.js';
 
 export interface CreateAppResult {
   app: Express;
@@ -61,6 +62,8 @@ export function createApp(overrides: Partial<AppConfig> = {}): CreateAppResult {
   apiRouter.use('/ai', createAiRouter(db, config));
   apiRouter.use('/lore', createLoreRouter(db, config));
   apiRouter.use('/backup', createBackupRouter(db));
+  apiRouter.use('/threads', createThreadsRouter(db));
+  apiRouter.use('/notes', createQuickNotesRouter(db));
 
   // 未知 API 404
   apiRouter.use((_req, res) => {

@@ -49,6 +49,7 @@ export interface DocumentSummaryDto {
   summary: string;
   chapterGoal: string;
   status: DocumentStatus;
+  sortOrder: number;
   tags: string[];
   isStarred: boolean;
   isTrashed: boolean;
@@ -192,6 +193,27 @@ export interface WorkspaceBackupPayload {
   notebooks: Array<{ name: string; color: string; sortOrder: number }>;
   documents: BackupDocumentItem[];
   loreCards: BackupLoreItem[];
+}
+
+export type ThreadStatus = 'planted' | 'progress' | 'resolved';
+
+export interface PlotThreadDto {
+  id: string;
+  notebookId: string | null;
+  documentId: string | null;
+  title: string;
+  note: string;
+  status: ThreadStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuickNoteDto {
+  id: string;
+  content: string;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {

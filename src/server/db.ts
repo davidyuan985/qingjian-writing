@@ -139,12 +139,41 @@ export function createDatabase(dbPath: string): AppDatabase {
 
     CREATE INDEX IF NOT EXISTS idx_lore_cards_user ON lore_cards(user_id, updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_lore_messages_user ON lore_messages(user_id, created_at ASC);
+
+    CREATE TABLE IF NOT EXISTS plot_threads (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      notebook_id TEXT,
+      document_id TEXT,
+      title TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'planted',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (notebook_id) REFERENCES notebooks(id) ON DELETE SET NULL,
+      FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS quick_notes (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      content TEXT NOT NULL,
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_plot_threads_user ON plot_threads(user_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_quick_notes_user ON quick_notes(user_id, created_at DESC);
   `);
 
   // 兼容已有数据库的增量列迁移
   ensureColumn(db, 'documents', 'summary', "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, 'documents', 'chapter_goal', "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, 'documents', 'status', "TEXT NOT NULL DEFAULT 'draft'");
+  ensureColumn(db, 'documents', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'ai_configs', 'profiles_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(db, 'ai_configs', 'active_profile_id', "TEXT NOT NULL DEFAULT ''");
 

@@ -26,6 +26,9 @@ import { AiSettingsModal } from './components/AiSettingsModal';
 import { SnapshotsModal } from './components/SnapshotsModal';
 import { LoreRoomView } from './components/LoreRoomView';
 import { ConsistencyCheckModal } from './components/ConsistencyCheckModal';
+import { SplitReferencePane } from './components/SplitReferencePane';
+import { ThreadsView } from './components/ThreadsView';
+import { QuickNotesModal } from './components/QuickNotesModal';
 import type { WorkspaceBackupPayload } from '../shared/types';
 
 interface PendingDraft {
@@ -57,11 +60,13 @@ export function App() {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
 
   const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [splitOpen, setSplitOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [companionOpen, setCompanionOpen] = useState(false);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [consistencyOpen, setConsistencyOpen] = useState(false);
+  const [quickNotesOpen, setQuickNotesOpen] = useState(false);
   const [aiConfig, setAiConfig] = useState<AiConfigDto | null>(null);
   const [continueTriggerSeq, setContinueTriggerSeq] = useState(0);
   const [toast, setToast] = useState<{ text: string; type?: 'error' | 'info' } | null>(null);
@@ -157,7 +162,7 @@ export function App() {
 
   // 筛选 / 搜索 / 排序变更时拉取列表（搜索轻微防抖）
   useEffect(() => {
-    if (!user || activeFilter.type === 'lore') return;
+    if (!user || activeFilter.type === 'lore' || activeFilter.type === 'threads') return;
     const delay = searchQuery.trim() ? 220 : 0;
     const timer = window.setTimeout(() => {
       void fetchDocuments(activeFilter, searchQuery, sortBy).then((list) => {
@@ -264,6 +269,9 @@ export function App() {
       } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
         e.preventDefault();
         setCompanionOpen((v) => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'i') {
+        e.preventDefault();
+        setQuickNotesOpen((v) => !v);
       } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'j') {
         if (activeDocIdRef.current) {
           e.preventDefault();
@@ -455,6 +463,44 @@ export function App() {
       showToast(msg, 'error');
       if (msg.includes('尚未配置 AI 模型')) setAiSettingsOpen(true);
       return null;
+    }
+  };
+
+  const handleReorderDocuments = async (orderedIds: string[]) => {
+    const idToDoc = new Map(docList.map((d) => [d.id, d]));
+    const reordered = orderedIds
+      .map((id) => idToDoc.get(id))
+      .filter((d): d is DocumentSummaryDto => Boolean(d));
+    setDocList(reordered);
+    try {
+      await api.documents.reorder(orderedIds);
+      showToast('已保存章节顺序');
+    } catch {
+      showToast('保存排序失败', 'error');
+      void fetchDocuments(activeFilter, searchQuery, sortBy);
+    }
+  };
+
+  const handleConvertNoteToDoc = async (text: string) => {
+    await flushSave();
+    const firstLine = text.split('\n')[0]?.trim().slice(0, 28) || '灵感草稿';
+    const html = text
+      .split(/\n{2,}/)
+      .map((p) => `<p>${p.trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')}</p>`)
+      .join('');
+    try {
+      const { document } = await api.documents.create({
+        title: firstLine,
+        contentHtml: html,
+        tags: ['灵感'],
+      });
+      setActiveFilter({ type: 'all' });
+      setActiveDoc(document);
+      setQuickNotesOpen(false);
+      showToast(`已转为新文章《${firstLine}》`);
+      await Promise.all([fetchDocuments({ type: 'all' }, '', sortBy), refreshSidebarMeta()]);
+    } catch {
+      showToast('创建文章失败', 'error');
     }
   };
 
@@ -695,6 +741,7 @@ export function App() {
     if (activeFilter.type === 'starred') return '星标收藏';
     if (activeFilter.type === 'trash') return '回收站';
     if (activeFilter.type === 'lore') return '设定讨论室';
+    if (activeFilter.type === 'threads') return '伏笔清单';
     if (activeFilter.type === 'tag') return `# ${activeFilter.tag}`;
     const nb = notebooks.find((n) => n.id === activeFilter.id);
     return nb ? nb.name : '笔记本';
@@ -744,6 +791,7 @@ export function App() {
           onDeleteNotebook={handleDeleteNotebook}
           onChangeTheme={(t) => void handleChangeTheme(t)}
           onOpenAiSettings={() => setAiSettingsOpen(true)}
+          onOpenQuickNotes={() => setQuickNotesOpen(true)}
           onExportBackup={() => void handleExportBackup()}
           onImportBackup={(files) => void handleImportBackup(files)}
           onLogout={() => void handleLogout()}
@@ -757,6 +805,15 @@ export function App() {
           activeProfileId={aiConfig?.activeProfileId ?? ''}
           onActivateProfile={(id) => void handleActivateProfile(id)}
           onNeedAiConfig={() => setAiSettingsOpen(true)}
+          onToast={showToast}
+        />
+      ) : activeFilter.type === 'threads' ? (
+        <ThreadsView
+          documents={docList}
+          onOpenDocument={(docId) => {
+            setActiveFilter({ type: 'all' });
+            void handleSelectDocument(docId);
+          }}
           onToast={showToast}
         />
       ) : (
@@ -777,6 +834,19 @@ export function App() {
               onTrash={(id) => void handleTrashDoc(id)}
               onRestore={(id) => void handleRestoreDoc(id)}
               onDeleteForever={(id) => void handleDeleteForever(id)}
+              onReorder={(ids) => void handleReorderDocuments(ids)}
+            />
+          )}
+
+          {!focusMode && splitOpen && (
+            <SplitReferencePane
+              documents={docList}
+              currentDocumentId={activeDoc?.id ?? null}
+              onInsertText={(text) => {
+                editorRef.current?.insertAtEnd(text);
+                showToast('已引用插入文末');
+              }}
+              onClose={() => setSplitOpen(false)}
             />
           )}
 
@@ -787,12 +857,14 @@ export function App() {
             saveStatus={saveStatus}
             focusMode={focusMode}
             sidebarVisible={sidebarVisible}
+            splitOpen={splitOpen}
             companionOpen={companionOpen}
             fontFamily={user.preferences.fontFamily}
             fontSize={user.preferences.fontSize}
             lineHeight={user.preferences.lineHeight}
             continueTriggerSeq={continueTriggerSeq}
             onToggleSidebar={() => setSidebarVisible((v) => !v)}
+            onToggleSplit={() => setSplitOpen((v) => !v)}
             onToggleFocusMode={() => setFocusMode((v) => !v)}
             onToggleCompanion={() => setCompanionOpen((v) => !v)}
             onToggleFontFamily={() => void handleToggleFontFamily()}
@@ -843,6 +915,18 @@ export function App() {
           setAiConfig(cfg);
           showToast('AI 模型设置已保存');
         }}
+      />
+
+      <QuickNotesModal
+        open={quickNotesOpen}
+        hasActiveDoc={Boolean(activeDoc && !activeDoc.isTrashed)}
+        onClose={() => setQuickNotesOpen(false)}
+        onInsertIntoDoc={(text) => {
+          editorRef.current?.insertAtEnd(text);
+          showToast('已插入文末');
+        }}
+        onConvertToDoc={(text) => void handleConvertNoteToDoc(text)}
+        onToast={showToast}
       />
 
       <ConsistencyCheckModal

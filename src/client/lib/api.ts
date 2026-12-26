@@ -13,9 +13,12 @@ import type {
   LoreDiscussionMessageDto,
   NotebookCounts,
   NotebookDto,
+  PlotThreadDto,
+  QuickNoteDto,
   SnapshotDto,
   SnapshotSummaryDto,
   TagCount,
+  ThreadStatus,
   UserDto,
   UserPreferences,
   WorkspaceBackupPayload,
@@ -229,6 +232,11 @@ export const api = {
       request<{ document: DocumentDto }>(`/api/documents/${id}/restore`, { method: 'POST' }),
     remove: (id: string) =>
       request<{ ok: boolean }>(`/api/documents/${id}`, { method: 'DELETE' }),
+    reorder: (orderedIds: string[]) =>
+      request<{ ok: boolean }>('/api/documents/reorder', {
+        method: 'POST',
+        body: JSON.stringify({ orderedIds }),
+      }),
     snapshots: {
       list: (docId: string) =>
         request<{ snapshots: SnapshotSummaryDto[] }>(`/api/documents/${docId}/snapshots`),
@@ -408,5 +416,44 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
+  },
+
+  threads: {
+    list: (status?: string) =>
+      request<{ threads: PlotThreadDto[] }>(
+        `/api/threads${status ? `?status=${encodeURIComponent(status)}` : ''}`,
+      ),
+    create: (payload: {
+      title: string;
+      note?: string;
+      status?: ThreadStatus;
+      notebookId?: string | null;
+      documentId?: string | null;
+    }) =>
+      request<{ thread: PlotThreadDto }>('/api/threads', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    update: (
+      id: string,
+      patch: { title?: string; note?: string; status?: ThreadStatus },
+    ) =>
+      request<{ thread: PlotThreadDto }>(`/api/threads/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }),
+    remove: (id: string) =>
+      request<{ ok: boolean }>(`/api/threads/${id}`, { method: 'DELETE' }),
+  },
+
+  quickNotes: {
+    list: () => request<{ notes: QuickNoteDto[] }>('/api/notes'),
+    create: (payload: { content: string; tags?: string[] }) =>
+      request<{ note: QuickNoteDto }>('/api/notes', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    remove: (id: string) =>
+      request<{ ok: boolean }>(`/api/notes/${id}`, { method: 'DELETE' }),
   },
 };

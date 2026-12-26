@@ -467,4 +467,66 @@ describe('清笺 QingJian API 集成测试', () => {
     const delJson = (await delRes.json()) as { config: { profiles: unknown[] } };
     assert.equal(delJson.config.profiles.length, 0);
   });
+
+  it('Phase 2：章节拖拽排序、伏笔清单 CRUD、闪念便签 CRUD 与用户隔离', async () => {
+    // 伏笔清单 CRUD
+    const thRes = await alice.fetch('/api/threads', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: '旧怀表内盖刻字',
+        note: '计划在第 5 章揭晓是母亲留下的暗号',
+        documentId: aliceDocId,
+      }),
+    });
+    assert.equal(thRes.status, 201);
+    const { thread } = (await thRes.json()) as { thread: { id: string; status: string } };
+    assert.equal(thread.status, 'planted');
+
+    // Bob 无法修改 Alice 的伏笔
+    assert.equal(
+      (
+        await bob.fetch(`/api/threads/${thread.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'resolved' }),
+        })
+      ).status,
+      404,
+    );
+
+    const thPatch = await alice.fetch(`/api/threads/${thread.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'resolved' }),
+    });
+    assert.equal(thPatch.status, 200);
+    const patchedThread = (await thPatch.json()) as { thread: { status: string } };
+    assert.equal(patchedThread.thread.status, 'resolved');
+
+    // 闪念便签 CRUD
+    const noteRes = await alice.fetch('/api/notes', {
+      method: 'POST',
+      body: JSON.stringify({ content: '雨声停在第三声更鼓之后，檐角滴下一滴冷光。' }),
+    });
+    assert.equal(noteRes.status, 201);
+    const { note } = (await noteRes.json()) as { note: { id: string } };
+    assert.equal((await bob.fetch(`/api/notes/${note.id}`, { method: 'DELETE' })).status, 404);
+    assert.equal((await alice.fetch(`/api/notes/${note.id}`, { method: 'DELETE' })).status, 200);
+
+    // 章节手动排序
+    const doc2Res = await alice.fetch('/api/documents', {
+      method: 'POST',
+      body: JSON.stringify({ title: '第二章 雾散', contentHtml: '<p>清晨。</p>' }),
+    });
+    const { document: doc2 } = (await doc2Res.json()) as { document: { id: string } };
+    const reorderRes = await alice.fetch('/api/documents/reorder', {
+      method: 'POST',
+      body: JSON.stringify({ orderedIds: [doc2.id, aliceDocId] }),
+    });
+    assert.equal(reorderRes.status, 200);
+    const listManual = (await (await alice.fetch('/api/documents?sort=manual')).json()) as {
+      documents: Array<{ id: string }>;
+    };
+    const posDoc2 = listManual.documents.findIndex((d) => d.id === doc2.id);
+    const posAlice = listManual.documents.findIndex((d) => d.id === aliceDocId);
+    assert.ok(posDoc2 !== -1 && posAlice !== -1 && posDoc2 < posAlice);
+  });
 });

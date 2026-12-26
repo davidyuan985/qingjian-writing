@@ -29,6 +29,7 @@ interface DocumentRow {
   summary: string;
   chapter_goal: string;
   status: string;
+  sort_order: number;
   tags_json: string;
   is_starred: number;
   is_trashed: number;
@@ -72,6 +73,7 @@ function rowToSummary(row: DocumentRow): DocumentSummaryDto {
     summary: row.summary || '',
     chapterGoal: row.chapter_goal || '',
     status: normalizeDocStatus(row.status),
+    sortOrder: Number(row.sort_order || 0),
     tags: parseTagsJson(row.tags_json),
     isStarred: Boolean(row.is_starred),
     isTrashed: Boolean(row.is_trashed),
@@ -172,6 +174,7 @@ export function createDocumentsRouter(db: AppDatabase): Router {
     if (sort === 'created_desc') orderBy = 'created_at DESC';
     else if (sort === 'title_asc') orderBy = 'LOWER(title) ASC, updated_at DESC';
     else if (sort === 'words_desc') orderBy = 'word_count DESC, updated_at DESC';
+    else if (sort === 'manual') orderBy = 'sort_order ASC, created_at ASC';
 
     const rows = db
       .prepare(
@@ -188,6 +191,26 @@ export function createDocumentsRouter(db: AppDatabase): Router {
     }
 
     res.json({ documents });
+  });
+
+  // 批量拖拽排序（更新 sort_order）
+  router.post('/reorder', (req: AuthRequest, res) => {
+    const userId = req.user!.id;
+    const orderedIds = Array.isArray(req.body?.orderedIds)
+      ? req.body.orderedIds.filter((x: unknown): x is string => typeof x === 'string')
+      : [];
+    if (orderedIds.length === 0) {
+      res.status(400).json({ error: '缺少排序列表' });
+      return;
+    }
+
+    const stmt = db.prepare(
+      'UPDATE documents SET sort_order = ? WHERE id = ? AND user_id = ?',
+    );
+    orderedIds.forEach((docId: string, idx: number) => {
+      stmt.run(idx, docId, userId);
+    });
+    res.json({ ok: true });
   });
 
   router.post('/', (req: AuthRequest, res) => {
