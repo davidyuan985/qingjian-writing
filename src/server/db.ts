@@ -189,6 +189,21 @@ export function createDatabase(dbPath: string): AppDatabase {
     );
 
     CREATE INDEX IF NOT EXISTS idx_style_samples_user ON style_samples(user_id, updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS share_links (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      document_id TEXT NOT NULL,
+      token TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL DEFAULT '',
+      expires_at TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_share_links_doc ON share_links(document_id);
+    CREATE INDEX IF NOT EXISTS idx_share_links_token ON share_links(token);
   `);
 
   // 兼容已有数据库的增量列迁移

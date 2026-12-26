@@ -569,4 +569,50 @@ describe('清笺 QingJian API 集成测试', () => {
     const imgRes = await fetch(`${apiBaseUrl}${url}`);
     assert.equal(imgRes.status, 200);
   });
+
+  it('Phase 4：Word (.docx) 导出、整本笔记本合并导出与只读分享链接（含密码保护）', async () => {
+    // 单篇导出 docx
+    const docxRes = await alice.fetch('/api/delivery/export/docx', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: '导出测试',
+        contentHtml: '<p>第一段正文。</p><p>第二段正文。</p>',
+      }),
+    });
+    assert.equal(docxRes.status, 200);
+    const docxBuf = await docxRes.arrayBuffer();
+    assert.ok(docxBuf.byteLength > 1000);
+
+    // 整本笔记本导出 Markdown / HTML / docx
+    const nbMdRes = await alice.fetch(`/api/delivery/export/notebook/${aliceNotebookId}?format=md`);
+    assert.equal(nbMdRes.status, 200);
+    const nbMdText = await nbMdRes.text();
+    assert.ok(nbMdText.includes('散文集'));
+
+    // 创建带密码的只读分享链接
+    const createShare = await alice.fetch(`/api/delivery/shares/${aliceDocId}`, {
+      method: 'POST',
+      body: JSON.stringify({ password: 'secret-pass', expiresDays: 7 }),
+    });
+    assert.equal(createShare.status, 201);
+    const { share } = (await createShare.json()) as { share: { id: string; token: string } };
+
+    // 无密码访问应被拦截
+    const denyRes = await fetch(`${apiBaseUrl}/api/delivery/public/share/${share.token}`);
+    assert.equal(denyRes.status, 401);
+
+    // 正确密码访问应返回文章
+    const okRes = await fetch(
+      `${apiBaseUrl}/api/delivery/public/share/${share.token}?password=secret-pass`,
+    );
+    assert.equal(okRes.status, 200);
+    const sharedData = (await okRes.json()) as { title: string };
+    assert.equal(sharedData.title, '春夜读雨');
+
+    // 撤销分享后 404
+    const delRes = await alice.fetch(`/api/delivery/shares/${share.id}`, { method: 'DELETE' });
+    assert.equal(delRes.status, 200);
+    const afterDel = await fetch(`${apiBaseUrl}/api/delivery/public/share/${share.token}`);
+    assert.equal(afterDel.status, 404);
+  });
 });

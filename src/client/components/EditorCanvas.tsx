@@ -23,6 +23,7 @@ import {
   ChevronDown,
   ChevronRight,
   Columns2,
+  Share2,
 } from 'lucide-react';
 import type {
   DocumentDto,
@@ -66,6 +67,7 @@ interface EditorCanvasProps {
   onToggleCompanion: () => void;
   onToggleFontFamily: () => void;
   onOpenSnapshots: () => void;
+  onOpenShare: () => void;
   onOpenConsistencyCheck: () => void;
   onOpenAiSettings: () => void;
   onDraftChange: (docId: string, draft: { title: string; contentHtml: string; tags: string[] }) => void;
@@ -101,6 +103,7 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
       onToggleCompanion,
       onToggleFontFamily,
       onOpenSnapshots,
+      onOpenShare,
       onOpenConsistencyCheck,
       onOpenAiSettings,
       onDraftChange,
@@ -409,9 +412,22 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
               <ExportMenu
                 title={title}
                 contentHtml={liveHtml}
+                notebookId={document?.notebookId}
                 hasDocument={Boolean(document)}
                 onImportMarkdown={onImportMarkdown}
               />
+
+              {document && !document.isTrashed && (
+                <button
+                  type="button"
+                  onClick={onOpenShare}
+                  title="生成只读分享链接"
+                  className="p-1.5 rounded-lg cursor-pointer hover:opacity-80"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                </button>
+              )}
 
               <button
                 type="button"

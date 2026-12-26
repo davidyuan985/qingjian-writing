@@ -1,15 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, FileCode2, FileText, Printer, Upload } from 'lucide-react';
+import { Download, FileCode2, FileText, Printer, Upload, BookOpen } from 'lucide-react';
+import { api } from '../lib/api';
 import { exportAsHtml, exportAsMarkdown } from '../lib/markdown';
 
 interface ExportMenuProps {
   title: string;
   contentHtml: string;
+  notebookId?: string | null;
   hasDocument: boolean;
   onImportMarkdown: (title: string, markdown: string) => void;
 }
 
-export function ExportMenu({ title, contentHtml, hasDocument, onImportMarkdown }: ExportMenuProps) {
+export function ExportMenu({
+  title,
+  contentHtml,
+  notebookId,
+  hasDocument,
+  onImportMarkdown,
+}: ExportMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -93,6 +101,33 @@ export function ExportMenu({ title, contentHtml, hasDocument, onImportMarkdown }
             <FileCode2 className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
             导出为 HTML
           </button>
+          <button
+            type="button"
+            disabled={!hasDocument}
+            onClick={() => {
+              void api.delivery.downloadDocx(title, contentHtml);
+              setOpen(false);
+            }}
+            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs cursor-pointer disabled:opacity-40 hover:opacity-85"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            <FileText className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+            导出为 Word (.docx)
+          </button>
+          {notebookId && (
+            <button
+              type="button"
+              onClick={() => {
+                window.open(api.delivery.getNotebookExportUrl(notebookId, 'docx'), '_blank');
+                setOpen(false);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs cursor-pointer hover:opacity-85"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              <BookOpen className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+              整本笔记本导出 (.docx)
+            </button>
+          )}
           <button
             type="button"
             disabled={!hasDocument}

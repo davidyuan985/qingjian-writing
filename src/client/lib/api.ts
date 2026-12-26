@@ -15,6 +15,7 @@ import type {
   NotebookDto,
   PlotThreadDto,
   QuickNoteDto,
+  ShareLinkDto,
   SnapshotDto,
   SnapshotSummaryDto,
   StyleSampleDto,
@@ -479,5 +480,38 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify({ dailyGoal }),
       }),
+  },
+
+  delivery: {
+    listShares: (documentId: string) =>
+      request<{ shares: ShareLinkDto[] }>(`/api/delivery/shares/${documentId}`),
+    createShare: (documentId: string, payload: { password?: string; expiresDays?: number }) =>
+      request<{ share: ShareLinkDto }>(`/api/delivery/shares/${documentId}`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    deleteShare: (shareId: string) =>
+      request<{ ok: boolean }>(`/api/delivery/shares/${shareId}`, { method: 'DELETE' }),
+    downloadDocx: async (title: string, contentHtml: string) => {
+      const fullUrl = `${API_BASE}/api/delivery/export/docx`;
+      const res = await fetch(fullUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ title, contentHtml }),
+      });
+      if (!res.ok) throw new Error('导出 Word 失败');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(title || '无标题文档').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.docx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    getNotebookExportUrl: (notebookId: string, format: 'md' | 'html' | 'docx') =>
+      `${API_BASE}/api/delivery/export/notebook/${encodeURIComponent(notebookId)}?format=${format}`,
   },
 };

@@ -232,6 +232,15 @@ export interface WritingStatsDto {
   days: Array<{ date: string; words: number }>;
 }
 
+export interface ShareLinkDto {
+  id: string;
+  documentId: string;
+  token: string;
+  hasPassword: boolean;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   theme: 'mist',
   fontFamily: 'sans',

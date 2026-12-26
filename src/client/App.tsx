@@ -30,6 +30,8 @@ import { SplitReferencePane } from './components/SplitReferencePane';
 import { ThreadsView } from './components/ThreadsView';
 import { QuickNotesModal } from './components/QuickNotesModal';
 import { InsightsView } from './components/InsightsView';
+import { ShareModal } from './components/ShareModal';
+import { SharedArticleView } from './components/SharedArticleView';
 import type { WorkspaceBackupPayload } from '../shared/types';
 
 interface PendingDraft {
@@ -68,6 +70,11 @@ export function App() {
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [consistencyOpen, setConsistencyOpen] = useState(false);
   const [quickNotesOpen, setQuickNotesOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const shareToken = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('share') || '';
+  }, []);
   const [aiConfig, setAiConfig] = useState<AiConfigDto | null>(null);
   const [continueTriggerSeq, setContinueTriggerSeq] = useState(0);
   const [toast, setToast] = useState<{ text: string; type?: 'error' | 'info' } | null>(null);
@@ -781,6 +788,10 @@ export function App() {
       ? aiConfig.model
       : aiConfig?.serverDefaultModel || '';
 
+  if (shareToken) {
+    return <SharedArticleView token={shareToken} />;
+  }
+
   if (authChecking) {
     return (
       <div
@@ -902,6 +913,9 @@ export function App() {
             onOpenSnapshots={() => {
               void flushSave().then(() => setSnapshotsOpen(true));
             }}
+            onOpenShare={() => {
+              void flushSave().then(() => setShareOpen(true));
+            }}
             onOpenConsistencyCheck={() => {
               void flushSave().then(() => setConsistencyOpen(true));
             }}
@@ -946,6 +960,14 @@ export function App() {
           setAiConfig(cfg);
           showToast('AI 模型设置已保存');
         }}
+      />
+
+      <ShareModal
+        open={shareOpen}
+        documentId={activeDoc?.id ?? null}
+        documentTitle={editorRef.current?.getCurrentDraft().title ?? activeDoc?.title ?? ''}
+        onClose={() => setShareOpen(false)}
+        onToast={showToast}
       />
 
       <QuickNotesModal
